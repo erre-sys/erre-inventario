@@ -15,6 +15,9 @@ public final class Permissions {
     public static final String ITEMS_READ = "items:read";
     public static final String ITEMS_CREATE = "items:create";
     public static final String ITEMS_EDIT = "items:edit";
+    public static final String SUPPLIERS_READ = "suppliers:read";
+    public static final String SUPPLIERS_CREATE = "suppliers:create";
+    public static final String SUPPLIERS_EDIT = "suppliers:edit";
 
     private static final Map<String, Set<String>> BY_ROLE =
             Map.of(
@@ -25,8 +28,11 @@ public final class Permissions {
                                     UNITS_EDIT,
                                     ITEMS_READ,
                                     ITEMS_CREATE,
-                                    ITEMS_EDIT),
-                    "CAJERO", Set.of(UNITS_READ, ITEMS_READ),
+                                    ITEMS_EDIT,
+                                    SUPPLIERS_READ,
+                                    SUPPLIERS_CREATE,
+                                    SUPPLIERS_EDIT),
+                    "CAJERO", Set.of(UNITS_READ, ITEMS_READ, SUPPLIERS_READ),
                     "VENDEDOR", Set.of(UNITS_READ, ITEMS_READ));
 
     private Permissions() {}
