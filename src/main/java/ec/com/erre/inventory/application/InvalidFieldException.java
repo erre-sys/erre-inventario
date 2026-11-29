@@ -11,7 +11,11 @@ public class InvalidFieldException extends RuntimeException {
         NOT_FOUND,
         INACTIVE,
         NOT_APPLICABLE,
-        EXCEEDS_GROSS
+        EXCEEDS_GROSS,
+        /** Missing, although another field of the request needs it. */
+        REQUIRED,
+        /** Does not have the format its type asks for (an identification number). */
+        INVALID_FORMAT
     }
 
     private final String field;
