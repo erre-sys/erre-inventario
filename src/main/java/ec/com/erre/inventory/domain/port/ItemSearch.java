@@ -9,7 +9,7 @@ import java.util.UUID;
  * @param text case-insensitive match on the name
  * @param categoryId only the items of this category
  * @param page zero-based page number
- * @param size page size, from 1 to {@value UnitSearch#MAX_SIZE}
+ * @param size page size, from 1 to {@value Searches#MAX_SIZE}
  */
 public record ItemSearch(
         String text,
@@ -22,23 +22,16 @@ public record ItemSearch(
         boolean ascending) {
 
     public ItemSearch {
-        if (page < 0) {
-            throw new IllegalArgumentException("Page must not be negative");
-        }
-        if (size < 1 || size > UnitSearch.MAX_SIZE) {
-            throw new IllegalArgumentException("Size must be between 1 and " + UnitSearch.MAX_SIZE);
-        }
+        Searches.checkPage(page, size);
         if (sort == null) {
             sort = ItemSort.NAME;
         }
-        if (text != null && text.isBlank()) {
-            text = null;
-        }
+        text = Searches.text(text);
     }
 
     /** First page, default size, every item, sorted by name. */
     public static ItemSearch firstPage() {
         return new ItemSearch(
-                null, null, null, null, 0, UnitSearch.DEFAULT_SIZE, ItemSort.NAME, true);
+                null, null, null, null, 0, Searches.DEFAULT_SIZE, ItemSort.NAME, true);
     }
 }

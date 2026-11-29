@@ -12,7 +12,7 @@ class ItemSearchTest {
         var search = ItemSearch.firstPage();
 
         assertThat(search.page()).isZero();
-        assertThat(search.size()).isEqualTo(UnitSearch.DEFAULT_SIZE);
+        assertThat(search.size()).isEqualTo(Searches.DEFAULT_SIZE);
         assertThat(search.sort()).isEqualTo(ItemSort.NAME);
         assertThat(search.ascending()).isTrue();
     }

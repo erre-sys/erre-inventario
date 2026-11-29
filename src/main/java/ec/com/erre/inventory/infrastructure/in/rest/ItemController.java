@@ -4,7 +4,7 @@ import ec.com.erre.inventory.application.ItemService;
 import ec.com.erre.inventory.domain.ItemKind;
 import ec.com.erre.inventory.domain.port.ItemSearch;
 import ec.com.erre.inventory.domain.port.ItemSort;
-import ec.com.erre.inventory.domain.port.UnitSearch;
+import ec.com.erre.inventory.domain.port.Searches;
 import ec.com.erre.inventory.infrastructure.security.Permissions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -44,13 +44,13 @@ public class ItemController {
 
     @GetMapping
     @PreAuthorize(CAN_READ)
-    public ItemPageResponse list(
+    public PageResponse<ItemResponse> list(
             @RequestParam(name = "page", defaultValue = "0")
                     @Min(value = 0, message = "{page.invalid}")
                     int page,
-            @RequestParam(name = "size", defaultValue = "" + UnitSearch.DEFAULT_SIZE)
+            @RequestParam(name = "size", defaultValue = "" + Searches.DEFAULT_SIZE)
                     @Min(value = 1, message = "{size.invalid}")
-                    @Max(value = UnitSearch.MAX_SIZE, message = "{size.invalid}")
+                    @Max(value = Searches.MAX_SIZE, message = "{size.invalid}")
                     int size,
             @RequestParam(name = "sort", defaultValue = "name,asc")
                     @Pattern(regexp = ApiPatterns.ITEM_SORT, message = "{item.sort.invalid}")
@@ -61,11 +61,11 @@ public class ItemController {
             @RequestParam(name = "kind", required = false) ItemKind kind,
             @RequestParam(name = "category", required = false) UUID category,
             @RequestParam(name = "active", required = false) Boolean active) {
-        var parts = sort.split(",");
-        var field = ItemSort.valueOf(parts[0].toUpperCase(Locale.ROOT));
-        var ascending = parts.length == 1 || "asc".equals(parts[1]);
-        var search = new ItemSearch(text, kind, category, active, page, size, field, ascending);
-        return ItemPageResponse.from(items.list(search));
+        var order = SortParam.parse(sort);
+        var field = ItemSort.valueOf(order.field().toUpperCase(Locale.ROOT));
+        var search =
+                new ItemSearch(text, kind, category, active, page, size, field, order.ascending());
+        return PageResponse.of(items.list(search), ItemResponse::from);
     }
 
     @GetMapping("/{id}")
