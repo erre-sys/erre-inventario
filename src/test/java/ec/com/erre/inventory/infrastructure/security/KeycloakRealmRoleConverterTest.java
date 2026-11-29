@@ -3,6 +3,9 @@ package ec.com.erre.inventory.infrastructure.security;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_READ;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_CREATE;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_EDIT;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_READ;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.UNITS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.UNITS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.UNITS_READ;
@@ -39,7 +42,7 @@ class KeycloakRealmRoleConverterTest {
     }
 
     @Test
-    void adminGetsEveryUnitsPermission() {
+    void adminGetsEveryPermission() {
         assertThat(authorities(tokenWithRoles("ADMIN")))
                 .containsExactlyInAnyOrder(
                         "ROLE_ADMIN",
@@ -48,13 +51,16 @@ class KeycloakRealmRoleConverterTest {
                         UNITS_EDIT,
                         ITEMS_READ,
                         ITEMS_CREATE,
-                        ITEMS_EDIT);
+                        ITEMS_EDIT,
+                        SUPPLIERS_READ,
+                        SUPPLIERS_CREATE,
+                        SUPPLIERS_EDIT);
     }
 
     @Test
-    void cashierAndSellerCanOnlyRead() {
+    void cashierAndSellerCanOnlyReadAndOnlyTheCashierSeesSuppliers() {
         assertThat(authorities(tokenWithRoles("CAJERO")))
-                .containsExactlyInAnyOrder("ROLE_CAJERO", UNITS_READ, ITEMS_READ);
+                .containsExactlyInAnyOrder("ROLE_CAJERO", UNITS_READ, ITEMS_READ, SUPPLIERS_READ);
         assertThat(authorities(tokenWithRoles("VENDEDOR")))
                 .containsExactlyInAnyOrder("ROLE_VENDEDOR", UNITS_READ, ITEMS_READ);
     }
@@ -70,7 +76,10 @@ class KeycloakRealmRoleConverterTest {
                         UNITS_EDIT,
                         ITEMS_READ,
                         ITEMS_CREATE,
-                        ITEMS_EDIT);
+                        ITEMS_EDIT,
+                        SUPPLIERS_READ,
+                        SUPPLIERS_CREATE,
+                        SUPPLIERS_EDIT);
     }
 
     @Test

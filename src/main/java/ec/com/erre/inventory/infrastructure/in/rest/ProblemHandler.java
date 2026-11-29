@@ -6,6 +6,8 @@ import ec.com.erre.inventory.domain.CategoryNotFoundException;
 import ec.com.erre.inventory.domain.InvalidConversionException;
 import ec.com.erre.inventory.domain.ItemAlreadyExistsException;
 import ec.com.erre.inventory.domain.ItemNotFoundException;
+import ec.com.erre.inventory.domain.SupplierAlreadyExistsException;
+import ec.com.erre.inventory.domain.SupplierNotFoundException;
 import ec.com.erre.inventory.domain.UnitAlreadyExistsException;
 import ec.com.erre.inventory.domain.UnitNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -96,6 +98,23 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> categoryAlreadyExists(
             CategoryAlreadyExistsException ex, WebRequest request) {
         return problem(HttpStatus.CONFLICT, ErrorCode.CATEGORY_ALREADY_EXISTS, request, ex.name());
+    }
+
+    @ExceptionHandler(SupplierNotFoundException.class)
+    ResponseEntity<Object> supplierNotFound(SupplierNotFoundException ex, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.SUPPLIER_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(SupplierAlreadyExistsException.class)
+    ResponseEntity<Object> supplierAlreadyExists(
+            SupplierAlreadyExistsException ex, WebRequest request) {
+        var identification = ex.identification();
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.SUPPLIER_ALREADY_EXISTS,
+                request,
+                text("identification." + identification.type()),
+                identification.number());
     }
 
     /** A well-formed field that cannot be used (inactive category, unknown unit...). */

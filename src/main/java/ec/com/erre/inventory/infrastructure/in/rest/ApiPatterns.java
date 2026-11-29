@@ -21,6 +21,18 @@ final class ApiPatterns {
     /** {@code GramsPerUnit}: up to 6 integer digits and 3 decimals. */
     static final String GRAMS_PER_UNIT = "^\\d{1,6}(\\.\\d{1,3})?$";
 
+    /** Sort parameter of the supplier list. */
+    static final String SUPPLIER_SORT = "^(legalName|tradeName)(,(asc|desc))?$";
+
+    /** {@code IdentificationNumber}; the format by type is checked by the use case. */
+    static final String IDENTIFICATION_NUMBER = "^[A-Za-z0-9]{1,20}$";
+
+    /** {@code Phone}: digits, spaces and {@code + ( ) -}, 6 to 20 characters. */
+    static final String PHONE = "^\\+?[0-9 ()-]{6,20}$";
+
+    /** Something other than spaces. */
+    static final String NOT_BLANK = ".*\\S.*";
+
     static final int NAME_MAX = 60;
     static final int ITEM_NAME_MAX = 80;
     static final int NOTE_MAX = 200;
