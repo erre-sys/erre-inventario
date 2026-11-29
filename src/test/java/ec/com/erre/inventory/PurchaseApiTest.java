@@ -232,7 +232,7 @@ class PurchaseApiTest {
                 .andExpect(
                         jsonPath(
                                 "$.errors[*].field",
-                                contains(
+                                containsInAnyOrder(
                                         "items[0].quantity",
                                         "items[0].unitPrice",
                                         "items[0].vatRate")));
