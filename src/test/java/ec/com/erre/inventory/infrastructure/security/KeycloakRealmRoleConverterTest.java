@@ -3,6 +3,14 @@ package ec.com.erre.inventory.infrastructure.security;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_READ;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PRODUCTIONS_CREATE;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_CONFIRM;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_CREATE;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_READ;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_VOID;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.STOCK_ADJUST;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.STOCK_OUTPUT;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.STOCK_READ;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.SUPPLIERS_READ;
@@ -54,15 +62,30 @@ class KeycloakRealmRoleConverterTest {
                         ITEMS_EDIT,
                         SUPPLIERS_READ,
                         SUPPLIERS_CREATE,
-                        SUPPLIERS_EDIT);
+                        SUPPLIERS_EDIT,
+                        PURCHASES_READ,
+                        PURCHASES_CREATE,
+                        PURCHASES_CONFIRM,
+                        PURCHASES_VOID,
+                        STOCK_READ,
+                        STOCK_OUTPUT,
+                        STOCK_ADJUST,
+                        PRODUCTIONS_CREATE);
     }
 
     @Test
     void cashierAndSellerCanOnlyReadAndOnlyTheCashierSeesSuppliers() {
         assertThat(authorities(tokenWithRoles("CAJERO")))
-                .containsExactlyInAnyOrder("ROLE_CAJERO", UNITS_READ, ITEMS_READ, SUPPLIERS_READ);
+                .containsExactlyInAnyOrder(
+                        "ROLE_CAJERO",
+                        UNITS_READ,
+                        ITEMS_READ,
+                        SUPPLIERS_READ,
+                        PURCHASES_READ,
+                        STOCK_READ,
+                        STOCK_OUTPUT);
         assertThat(authorities(tokenWithRoles("VENDEDOR")))
-                .containsExactlyInAnyOrder("ROLE_VENDEDOR", UNITS_READ, ITEMS_READ);
+                .containsExactlyInAnyOrder("ROLE_VENDEDOR", UNITS_READ, ITEMS_READ, STOCK_READ);
     }
 
     @Test
@@ -79,7 +102,15 @@ class KeycloakRealmRoleConverterTest {
                         ITEMS_EDIT,
                         SUPPLIERS_READ,
                         SUPPLIERS_CREATE,
-                        SUPPLIERS_EDIT);
+                        SUPPLIERS_EDIT,
+                        PURCHASES_READ,
+                        PURCHASES_CREATE,
+                        PURCHASES_CONFIRM,
+                        PURCHASES_VOID,
+                        STOCK_READ,
+                        STOCK_OUTPUT,
+                        STOCK_ADJUST,
+                        PRODUCTIONS_CREATE);
     }
 
     @Test
