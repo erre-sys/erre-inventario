@@ -1,9 +1,9 @@
 package ec.com.erre.inventory.infrastructure.in.rest;
 
 import ec.com.erre.inventory.application.SupplierService;
+import ec.com.erre.inventory.domain.port.Searches;
 import ec.com.erre.inventory.domain.port.SupplierSearch;
 import ec.com.erre.inventory.domain.port.SupplierSort;
-import ec.com.erre.inventory.domain.port.Searches;
 import ec.com.erre.inventory.infrastructure.security.Permissions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
