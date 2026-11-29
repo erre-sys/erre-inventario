@@ -4,6 +4,7 @@ import static ec.com.erre.inventory.ApiTokens.admin;
 import static ec.com.erre.inventory.ApiTokens.cashier;
 import static ec.com.erre.inventory.ApiTokens.seller;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
