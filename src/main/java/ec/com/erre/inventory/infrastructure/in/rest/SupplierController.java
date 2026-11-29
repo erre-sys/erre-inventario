@@ -1,9 +1,9 @@
 package ec.com.erre.inventory.infrastructure.in.rest;
 
 import ec.com.erre.inventory.application.SupplierService;
+import ec.com.erre.inventory.domain.port.Searches;
 import ec.com.erre.inventory.domain.port.SupplierSearch;
 import ec.com.erre.inventory.domain.port.SupplierSort;
-import ec.com.erre.inventory.domain.port.UnitSearch;
 import ec.com.erre.inventory.infrastructure.security.Permissions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -40,13 +40,13 @@ public class SupplierController {
 
     @GetMapping
     @PreAuthorize(CAN_READ)
-    public SupplierPageResponse list(
+    public PageResponse<SupplierResponse> list(
             @RequestParam(name = "page", defaultValue = "0")
                     @Min(value = 0, message = "{page.invalid}")
                     int page,
-            @RequestParam(name = "size", defaultValue = "" + UnitSearch.DEFAULT_SIZE)
+            @RequestParam(name = "size", defaultValue = "" + Searches.DEFAULT_SIZE)
                     @Min(value = 1, message = "{size.invalid}")
-                    @Max(value = UnitSearch.MAX_SIZE, message = "{size.invalid}")
+                    @Max(value = Searches.MAX_SIZE, message = "{size.invalid}")
                     int size,
             @RequestParam(name = "sort", defaultValue = "legalName,asc")
                     @Pattern(
@@ -57,12 +57,13 @@ public class SupplierController {
                     @Size(min = 1, max = 80, message = "{supplier.text.invalid}")
                     String text,
             @RequestParam(name = "active", required = false) Boolean active) {
-        var parts = sort.split(",");
+        var order = SortParam.parse(sort);
         var field =
-                "tradeName".equals(parts[0]) ? SupplierSort.TRADE_NAME : SupplierSort.LEGAL_NAME;
-        var ascending = parts.length == 1 || "asc".equals(parts[1]);
-        var search = new SupplierSearch(text, active, page, size, field, ascending);
-        return SupplierPageResponse.from(suppliers.list(search));
+                "tradeName".equals(order.field())
+                        ? SupplierSort.TRADE_NAME
+                        : SupplierSort.LEGAL_NAME;
+        var search = new SupplierSearch(text, active, page, size, field, order.ascending());
+        return PageResponse.of(suppliers.list(search), SupplierResponse::from);
     }
 
     @GetMapping("/{id}")

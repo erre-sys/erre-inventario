@@ -2,6 +2,7 @@ package ec.com.erre.inventory.infrastructure.in.rest;
 
 import ec.com.erre.inventory.application.UnitService;
 import ec.com.erre.inventory.domain.Dimension;
+import ec.com.erre.inventory.domain.port.Searches;
 import ec.com.erre.inventory.domain.port.UnitSearch;
 import ec.com.erre.inventory.domain.port.UnitSort;
 import ec.com.erre.inventory.infrastructure.security.Permissions;
@@ -45,13 +46,13 @@ public class UnitController {
 
     @GetMapping
     @PreAuthorize(CAN_READ)
-    public UnitPageResponse list(
+    public PageResponse<UnitResponse> list(
             @RequestParam(name = "page", defaultValue = "0")
                     @Min(value = 0, message = "{page.invalid}")
                     int page,
-            @RequestParam(name = "size", defaultValue = "" + UnitSearch.DEFAULT_SIZE)
+            @RequestParam(name = "size", defaultValue = "" + Searches.DEFAULT_SIZE)
                     @Min(value = 1, message = "{size.invalid}")
-                    @Max(value = UnitSearch.MAX_SIZE, message = "{size.invalid}")
+                    @Max(value = Searches.MAX_SIZE, message = "{size.invalid}")
                     int size,
             @RequestParam(name = "sort", defaultValue = "code,asc")
                     @Pattern(regexp = ApiPatterns.UNIT_SORT, message = "{sort.invalid}")
@@ -61,11 +62,10 @@ public class UnitController {
                     @Size(min = 1, max = ApiPatterns.NAME_MAX, message = "{text.invalid}")
                     String text,
             @RequestParam(name = "active", required = false) Boolean active) {
-        var parts = sort.split(",");
-        var field = UnitSort.valueOf(parts[0].toUpperCase(Locale.ROOT));
-        var ascending = parts.length == 1 || "asc".equals(parts[1]);
-        var search = new UnitSearch(dimension, text, active, page, size, field, ascending);
-        return UnitPageResponse.from(units.list(search));
+        var order = SortParam.parse(sort);
+        var field = UnitSort.valueOf(order.field().toUpperCase(Locale.ROOT));
+        var search = new UnitSearch(dimension, text, active, page, size, field, order.ascending());
+        return PageResponse.of(units.list(search), UnitResponse::from);
     }
 
     @GetMapping("/{code}")

@@ -7,7 +7,7 @@ import ec.com.erre.inventory.domain.Dimension;
  *
  * @param text case-insensitive match on code or name
  * @param page zero-based page number
- * @param size page size, from 1 to {@value #MAX_SIZE}
+ * @param size page size, from 1 to {@value Searches#MAX_SIZE}
  */
 public record UnitSearch(
         Dimension dimension,
@@ -18,26 +18,16 @@ public record UnitSearch(
         UnitSort sort,
         boolean ascending) {
 
-    public static final int DEFAULT_SIZE = 20;
-    public static final int MAX_SIZE = 100;
-
     public UnitSearch {
-        if (page < 0) {
-            throw new IllegalArgumentException("Page must not be negative");
-        }
-        if (size < 1 || size > MAX_SIZE) {
-            throw new IllegalArgumentException("Size must be between 1 and " + MAX_SIZE);
-        }
+        Searches.checkPage(page, size);
         if (sort == null) {
             sort = UnitSort.CODE;
         }
-        if (text != null && text.isBlank()) {
-            text = null;
-        }
+        text = Searches.text(text);
     }
 
     /** First page, default size, every unit, sorted by code. */
     public static UnitSearch firstPage() {
-        return new UnitSearch(null, null, null, 0, DEFAULT_SIZE, UnitSort.CODE, true);
+        return new UnitSearch(null, null, null, 0, Searches.DEFAULT_SIZE, UnitSort.CODE, true);
     }
 }

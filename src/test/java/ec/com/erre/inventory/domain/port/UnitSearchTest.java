@@ -13,7 +13,7 @@ class UnitSearchTest {
         var search = UnitSearch.firstPage();
 
         assertThat(search.page()).isZero();
-        assertThat(search.size()).isEqualTo(UnitSearch.DEFAULT_SIZE);
+        assertThat(search.size()).isEqualTo(Searches.DEFAULT_SIZE);
         assertThat(search.sort()).isEqualTo(UnitSort.CODE);
         assertThat(search.ascending()).isTrue();
     }
