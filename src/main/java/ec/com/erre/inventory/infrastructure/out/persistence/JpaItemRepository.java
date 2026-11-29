@@ -22,14 +22,17 @@ class JpaItemRepository implements ItemRepository {
     private final ItemJpaRepository items;
     private final ItemCategoryJpaRepository categories;
     private final UnitJpaRepository units;
+    private final StockJpaRepository stocks;
 
     JpaItemRepository(
             ItemJpaRepository items,
             ItemCategoryJpaRepository categories,
-            UnitJpaRepository units) {
+            UnitJpaRepository units,
+            StockJpaRepository stocks) {
         this.items = items;
         this.categories = categories;
         this.units = units;
+        this.stocks = stocks;
     }
 
     /** Sorted by the requested field, then by name and id, so pages are stable. */
@@ -66,8 +69,8 @@ class JpaItemRepository implements ItemRepository {
     }
 
     /**
-     * Creates the item, or updates an existing one; the kind and the stock unit are only written on
-     * creation. Flushes so the audit of an update is in the returned item.
+     * Creates the item with its empty stock, or updates an existing one; the kind and the stock
+     * unit are only written on creation. Flushes so the audit of an update is in the returned item.
      */
     @Override
     @Transactional
@@ -78,20 +81,17 @@ class JpaItemRepository implements ItemRepository {
                         .orElseThrow(() ->
                                 new IllegalStateException(
                                         "Category not found: " + item.category().id()));
-        var entity =
-                items.findById(item.id())
-                        .map(existing -> {
-                            existing.update(item, category);
-                            return existing;
-                        })
-                        .orElseGet(() -> {
-                            var unit =
-                                    units.findById(item.stockUnit())
-                                            .orElseThrow(() ->
-                                                    new IllegalStateException(
-                                                            "Unit not found: " + item.stockUnit()));
-                            return ItemEntity.from(item, category, unit);
-                        });
-        return items.saveAndFlush(entity).toDomain();
+        var existing = items.findById(item.id());
+        if (existing.isPresent()) {
+            existing.get().update(item, category);
+            return items.saveAndFlush(existing.get()).toDomain();
+        }
+        var unit =
+                units.findById(item.stockUnit())
+                        .orElseThrow(() ->
+                                new IllegalStateException("Unit not found: " + item.stockUnit()));
+        var created = items.saveAndFlush(ItemEntity.from(item, category, unit));
+        stocks.saveAndFlush(StockEntity.of(created));
+        return created.toDomain();
     }
 }
