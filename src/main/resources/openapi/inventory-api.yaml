@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
     Conventions:
     - Every endpoint requires a Keycloak bearer token (realm `erre`). Required permissions are listed
       in each operation; roles map to permissions in the service (ADMIN: all; CAJERO, VENDEDOR: read
-      of units and items).
+      of units and items; CAJERO: read of suppliers).
     - Nothing is deleted: records are inactivated (`active: false`).
     - Decimal values travel as strings to keep their exact precision (`"453.59237"`, `"2.5"`).
     - Errors use Problem Details (RFC 9457). `title` and `detail` are user-facing and in Spanish;
@@ -31,6 +31,10 @@ tags:
       Items: everything that is stocked (flour, eggs, a batch of focaccia). PURCHASED items are
       bought (also the ones resold as they are, like a soda); PREPARED items come out of a batch.
       Stock, costs and movements come in a later version of this contract.
+  - name: suppliers
+    description: |
+      Who the business buys from. Every supplier has a unique identification (RUC, cédula or
+      passport). Suppliers are not tied to items: what each one sells comes from the purchases.
 paths:
   /units:
     get:
@@ -547,6 +551,148 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ItemNotFound'
+  /suppliers:
+    get:
+      tags: [suppliers]
+      operationId: listSuppliers
+      summary: List suppliers, paginated
+      description: "Requires `suppliers:read`."
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: sort
+          in: query
+          description: Sort field and direction. Only `legalName` and `tradeName` are allowed.
+          schema:
+            type: string
+            pattern: '^(legalName|tradeName)(,(asc|desc))?$'
+            default: legalName,asc
+        - name: text
+          in: query
+          description: Case-insensitive match on the legal name, the trade name or the identification number.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: active
+          in: query
+          description: Filter by state. Omitted returns active and inactive suppliers.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: One page of suppliers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [suppliers]
+      operationId: createSupplier
+      summary: Create a supplier
+      description: |
+        Requires `suppliers:create`. The identification is required and unique (type and number
+        together). Only its format is checked: a RUC has 13 digits, a cédula 10 digits, a passport up
+        to 20 letters and digits; the check digit is not verified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierCreate'
+            example:
+              identificationType: RUC
+              identificationNumber: '1790012345001'
+              legalName: Avícola San Pedro S.A.
+              tradeName: Huevos San Pedro
+              contactName: María Pérez
+              phone: '+593 99 123 4567'
+              email: ventas@sanpedro.ec
+              creditDays: 15
+      responses:
+        '201':
+          description: Supplier created
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/SupplierAlreadyExists'
+  /suppliers/{id}:
+    get:
+      tags: [suppliers]
+      operationId: getSupplier
+      summary: Get one supplier
+      description: "Requires `suppliers:read`."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The supplier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SupplierNotFound'
+    patch:
+      tags: [suppliers]
+      operationId: updateSupplier
+      summary: Change a supplier
+      description: |
+        Requires `suppliers:edit`. JSON Merge Patch (RFC 7396): send only what changes. The optional
+        fields (`tradeName`, `contactName`, `phone`, `email`, `address`, `notes`) can be removed with
+        `null`; the others cannot. When the identification changes, send its type and number
+        together, so the format can be checked against the type.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/SupplierPatch'
+            example:
+              creditDays: 30
+              phone: null
+      responses:
+        '200':
+          description: Supplier updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supplier'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SupplierNotFound'
+        '409':
+          $ref: '#/components/responses/SupplierAlreadyExists'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
 components:
   securitySchemes:
     bearerAuth:
@@ -660,6 +806,25 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    SupplierNotFound:
+      description: No supplier with that id (code `SUPPLIER_NOT_FOUND`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SupplierAlreadyExists:
+      description: Another supplier has that identification (code `SUPPLIER_ALREADY_EXISTS`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: El proveedor ya existe
+            status: 409
+            detail: Ya existe un proveedor con el RUC «1790012345001».
+            instance: /api/v1/inventario/suppliers
+            code: SUPPLIER_ALREADY_EXISTS
     UnsupportedMediaType:
       description: The body is not `application/merge-patch+json` (code `UNSUPPORTED_MEDIA_TYPE`)
       content:
@@ -988,6 +1153,211 @@ components:
         note:
           type: string
           maxLength: 200
+    IdentificationType:
+      type: string
+      enum: [RUC, CEDULA, PASSPORT]
+    IdentificationNumber:
+      type: string
+      pattern: '^[A-Za-z0-9]{1,20}$'
+      description: RUC, 13 digits; CEDULA, 10 digits; PASSPORT, up to 20 letters and digits.
+      examples: ['1790012345001']
+    Identification:
+      description: The number must match the format of its type.
+      allOf:
+        - if:
+            properties:
+              identificationType:
+                const: RUC
+            required: [identificationType]
+          then:
+            properties:
+              identificationNumber:
+                pattern: '^\d{13}$'
+        - if:
+            properties:
+              identificationType:
+                const: CEDULA
+            required: [identificationType]
+          then:
+            properties:
+              identificationNumber:
+                pattern: '^\d{10}$'
+    LegalName:
+      type: string
+      minLength: 1
+      maxLength: 120
+      examples: [Avícola San Pedro S.A.]
+    OptionalText120:
+      type: string
+      minLength: 1
+      maxLength: 120
+    ContactName:
+      type: string
+      minLength: 1
+      maxLength: 80
+    Phone:
+      type: string
+      pattern: '^\+?[0-9 ()-]{6,20}$'
+      examples: ['+593 99 123 4567']
+    Email:
+      type: string
+      format: email
+      maxLength: 120
+    Address:
+      type: string
+      minLength: 1
+      maxLength: 200
+    CreditDays:
+      type: integer
+      minimum: 0
+      maximum: 365
+      description: Days the supplier gives to pay. 0 means cash.
+    Notes:
+      type: string
+      minLength: 1
+      maxLength: 500
+    Supplier:
+      type: object
+      additionalProperties: false
+      required: [id, identificationType, identificationNumber, legalName, creditDays, active, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        identificationType:
+          $ref: '#/components/schemas/IdentificationType'
+        identificationNumber:
+          $ref: '#/components/schemas/IdentificationNumber'
+        legalName:
+          $ref: '#/components/schemas/LegalName'
+        tradeName:
+          oneOf:
+            - $ref: '#/components/schemas/OptionalText120'
+            - type: 'null'
+        contactName:
+          oneOf:
+            - $ref: '#/components/schemas/ContactName'
+            - type: 'null'
+        phone:
+          oneOf:
+            - $ref: '#/components/schemas/Phone'
+            - type: 'null'
+        email:
+          oneOf:
+            - $ref: '#/components/schemas/Email'
+            - type: 'null'
+        address:
+          oneOf:
+            - $ref: '#/components/schemas/Address'
+            - type: 'null'
+        creditDays:
+          $ref: '#/components/schemas/CreditDays'
+        notes:
+          oneOf:
+            - $ref: '#/components/schemas/Notes'
+            - type: 'null'
+        active:
+          type: boolean
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: [string, 'null']
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+    SupplierCreate:
+      type: object
+      additionalProperties: false
+      required: [identificationType, identificationNumber, legalName]
+      allOf:
+        - $ref: '#/components/schemas/Identification'
+      properties:
+        identificationType:
+          $ref: '#/components/schemas/IdentificationType'
+        identificationNumber:
+          $ref: '#/components/schemas/IdentificationNumber'
+        legalName:
+          $ref: '#/components/schemas/LegalName'
+        tradeName:
+          $ref: '#/components/schemas/OptionalText120'
+        contactName:
+          $ref: '#/components/schemas/ContactName'
+        phone:
+          $ref: '#/components/schemas/Phone'
+        email:
+          $ref: '#/components/schemas/Email'
+        address:
+          $ref: '#/components/schemas/Address'
+        creditDays:
+          allOf:
+            - $ref: '#/components/schemas/CreditDays'
+          default: 0
+        notes:
+          $ref: '#/components/schemas/Notes'
+    SupplierPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      dependentRequired:
+        identificationType: [identificationNumber]
+        identificationNumber: [identificationType]
+      allOf:
+        - $ref: '#/components/schemas/Identification'
+      properties:
+        identificationType:
+          $ref: '#/components/schemas/IdentificationType'
+        identificationNumber:
+          $ref: '#/components/schemas/IdentificationNumber'
+        legalName:
+          $ref: '#/components/schemas/LegalName'
+        tradeName:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/OptionalText120'
+            - type: 'null'
+        contactName:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/ContactName'
+            - type: 'null'
+        phone:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/Phone'
+            - type: 'null'
+        email:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/Email'
+            - type: 'null'
+        address:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/Address'
+            - type: 'null'
+        creditDays:
+          $ref: '#/components/schemas/CreditDays'
+        notes:
+          description: '`null` removes it.'
+          oneOf:
+            - $ref: '#/components/schemas/Notes'
+            - type: 'null'
+        active:
+          type: boolean
+    SupplierPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Supplier'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
     Problem:
       type: object
       description: Problem Details (RFC 9457) with a stable `code` and optional field errors.
@@ -1006,7 +1376,7 @@ components:
           type: string
         code:
           type: string
-          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
+          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
         errors:
           type: array
           items:
