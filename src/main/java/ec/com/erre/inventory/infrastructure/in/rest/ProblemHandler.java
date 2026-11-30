@@ -3,9 +3,12 @@ package ec.com.erre.inventory.infrastructure.in.rest;
 import ec.com.erre.inventory.application.InvalidFieldException;
 import ec.com.erre.inventory.domain.CategoryAlreadyExistsException;
 import ec.com.erre.inventory.domain.CategoryNotFoundException;
+import ec.com.erre.inventory.domain.InsufficientStockException;
 import ec.com.erre.inventory.domain.InvalidConversionException;
+import ec.com.erre.inventory.domain.InvalidPurchaseStateException;
 import ec.com.erre.inventory.domain.ItemAlreadyExistsException;
 import ec.com.erre.inventory.domain.ItemNotFoundException;
+import ec.com.erre.inventory.domain.PurchaseNotFoundException;
 import ec.com.erre.inventory.domain.SupplierAlreadyExistsException;
 import ec.com.erre.inventory.domain.SupplierNotFoundException;
 import ec.com.erre.inventory.domain.UnitAlreadyExistsException;
@@ -117,6 +120,35 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
                 identification.number());
     }
 
+    @ExceptionHandler(PurchaseNotFoundException.class)
+    ResponseEntity<Object> purchaseNotFound(PurchaseNotFoundException ex, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.PURCHASE_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(InvalidPurchaseStateException.class)
+    ResponseEntity<Object> invalidPurchaseState(
+            InvalidPurchaseStateException ex, WebRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.INVALID_PURCHASE_STATE,
+                request,
+                String.valueOf(ex.number()),
+                text("purchase.status." + ex.status()));
+    }
+
+    /** An exit would leave the stock below zero: what there is and what was asked. */
+    @ExceptionHandler(InsufficientStockException.class)
+    ResponseEntity<Object> insufficientStock(InsufficientStockException ex, WebRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.INSUFFICIENT_STOCK,
+                request,
+                ex.itemName(),
+                Decimals.compact(ex.available()),
+                Decimals.compact(ex.requested()),
+                ex.unit());
+    }
+
     /** A well-formed field that cannot be used (inactive category, unknown unit...). */
     @ExceptionHandler(InvalidFieldException.class)
     ResponseEntity<Object> invalidField(InvalidFieldException ex, WebRequest request) {
@@ -126,7 +158,8 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
                 "errors",
                 List.of(
                         new FieldMessage(
-                                ex.field(), text("field." + ex.reason() + "." + ex.field()))));
+                                ex.field(),
+                                text("field." + ex.reason() + "." + withoutIndexes(ex.field())))));
         return ResponseEntity.badRequest().body(problem);
     }
 
@@ -164,6 +197,11 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
             }
         }
         return response;
+    }
+
+    /** {@code items[2].unit} reads its message from {@code items.unit}. */
+    private static String withoutIndexes(String field) {
+        return field.replaceAll("\\[\\d+]", "");
     }
 
     private static ErrorCode codeFor(HttpStatusCode status) {

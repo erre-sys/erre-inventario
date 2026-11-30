@@ -1,0 +1,119 @@
+package ec.com.erre.inventory.application;
+
+import ec.com.erre.inventory.domain.Movement;
+import ec.com.erre.inventory.domain.Purchase;
+import ec.com.erre.inventory.domain.Stock;
+import ec.com.erre.inventory.domain.port.MovementRepository;
+import ec.com.erre.inventory.domain.port.PurchaseRepository;
+import ec.com.erre.inventory.domain.port.PurchaseSearch;
+import ec.com.erre.inventory.domain.port.ResultPage;
+import ec.com.erre.inventory.domain.port.StockEntry;
+import ec.com.erre.inventory.domain.port.StockRepository;
+import ec.com.erre.inventory.domain.port.StockSearch;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Fake stock, kardex and purchases for the use case tests. */
+final class InMemoryStock {
+
+    private InMemoryStock() {}
+
+    /** Stock of any item: empty until it moves. Records the order of the locks. */
+    static class Stocks implements StockRepository {
+
+        final Map<UUID, Stock> rows = new HashMap<>();
+        final List<UUID> locks = new ArrayList<>();
+
+        @Override
+        public Stock lock(UUID itemId) {
+            locks.add(itemId);
+            return rows.getOrDefault(itemId, Stock.empty(itemId));
+        }
+
+        @Override
+        public Stock save(Stock stock) {
+            rows.put(stock.itemId(), stock);
+            return stock;
+        }
+
+        Stock of(UUID itemId) {
+            return rows.getOrDefault(itemId, Stock.empty(itemId));
+        }
+
+        @Override
+        public ResultPage<StockEntry> search(StockSearch search) {
+            return new ResultPage<>(List.of(), search.page(), search.size(), 0);
+        }
+    }
+
+    /** The kardex, in the order the movements were added. */
+    static class Movements implements MovementRepository {
+
+        final List<Movement> added = new ArrayList<>();
+
+        @Override
+        public Movement add(Movement movement) {
+            added.add(movement);
+            return movement;
+        }
+
+        @Override
+        public ResultPage<Movement> findByItem(
+                UUID itemId, LocalDate from, LocalDate to, int page, int size) {
+            var matching =
+                    added.reversed().stream()
+                            .filter(movement -> movement.item().id().equals(itemId))
+                            .toList();
+            return new ResultPage<>(matching, page, size, matching.size());
+        }
+    }
+
+    /** Purchases; a new one takes the next number, like the database. */
+    static class Purchases implements PurchaseRepository {
+
+        final Map<UUID, Purchase> stored = new LinkedHashMap<>();
+        private long next = 1;
+
+        @Override
+        public ResultPage<Purchase> search(PurchaseSearch search) {
+            var matching =
+                    stored.values().stream()
+                            .sorted(Comparator.comparing(Purchase::number).reversed())
+                            .toList();
+            return new ResultPage<>(matching, search.page(), search.size(), matching.size());
+        }
+
+        @Override
+        public Optional<Purchase> findById(UUID id) {
+            return Optional.ofNullable(stored.get(id));
+        }
+
+        @Override
+        public Purchase save(Purchase purchase) {
+            var number = stored.containsKey(purchase.id()) ? purchase.number() : next++;
+            var numbered =
+                    new Purchase(
+                            purchase.id(),
+                            number,
+                            purchase.supplier(),
+                            purchase.date(),
+                            purchase.dueDate(),
+                            purchase.invoiceNumber(),
+                            purchase.status(),
+                            purchase.notes(),
+                            purchase.lines(),
+                            purchase.confirmed(),
+                            purchase.voided(),
+                            purchase.audit());
+            stored.put(purchase.id(), numbered);
+            return numbered;
+        }
+    }
+}

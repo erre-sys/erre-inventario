@@ -33,6 +33,12 @@ final class ApiPatterns {
     /** Something other than spaces. */
     static final String NOT_BLANK = ".*\\S.*";
 
+    /** {@code Money}: up to 10 integer digits and 4 decimals. */
+    static final String MONEY = "^\\d{1,10}(\\.\\d{1,4})?$";
+
+    /** {@code VatRate}: a percent below 100, up to 2 decimals. */
+    static final String VAT_RATE = "^\\d{1,2}(\\.\\d{1,2})?$";
+
     static final int NAME_MAX = 60;
     static final int ITEM_NAME_MAX = 80;
     static final int NOTE_MAX = 200;

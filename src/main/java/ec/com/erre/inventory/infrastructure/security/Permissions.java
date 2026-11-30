@@ -18,6 +18,14 @@ public final class Permissions {
     public static final String SUPPLIERS_READ = "suppliers:read";
     public static final String SUPPLIERS_CREATE = "suppliers:create";
     public static final String SUPPLIERS_EDIT = "suppliers:edit";
+    public static final String PURCHASES_READ = "purchases:read";
+    public static final String PURCHASES_CREATE = "purchases:create";
+    public static final String PURCHASES_CONFIRM = "purchases:confirm";
+    public static final String PURCHASES_VOID = "purchases:void";
+    public static final String STOCK_READ = "stock:read";
+    public static final String STOCK_OUTPUT = "stock:output";
+    public static final String STOCK_ADJUST = "stock:adjust";
+    public static final String PRODUCTIONS_CREATE = "productions:create";
 
     private static final Map<String, Set<String>> BY_ROLE =
             Map.of(
@@ -31,9 +39,24 @@ public final class Permissions {
                                     ITEMS_EDIT,
                                     SUPPLIERS_READ,
                                     SUPPLIERS_CREATE,
-                                    SUPPLIERS_EDIT),
-                    "CAJERO", Set.of(UNITS_READ, ITEMS_READ, SUPPLIERS_READ),
-                    "VENDEDOR", Set.of(UNITS_READ, ITEMS_READ));
+                                    SUPPLIERS_EDIT,
+                                    PURCHASES_READ,
+                                    PURCHASES_CREATE,
+                                    PURCHASES_CONFIRM,
+                                    PURCHASES_VOID,
+                                    STOCK_READ,
+                                    STOCK_OUTPUT,
+                                    STOCK_ADJUST,
+                                    PRODUCTIONS_CREATE),
+                    "CAJERO",
+                            Set.of(
+                                    UNITS_READ,
+                                    ITEMS_READ,
+                                    SUPPLIERS_READ,
+                                    PURCHASES_READ,
+                                    STOCK_READ,
+                                    STOCK_OUTPUT),
+                    "VENDEDOR", Set.of(UNITS_READ, ITEMS_READ, STOCK_READ));
 
     private Permissions() {}
 
