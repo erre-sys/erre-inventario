@@ -8,6 +8,7 @@ import ec.com.erre.inventory.domain.InvalidConversionException;
 import ec.com.erre.inventory.domain.InvalidPurchaseStateException;
 import ec.com.erre.inventory.domain.ItemAlreadyExistsException;
 import ec.com.erre.inventory.domain.ItemNotFoundException;
+import ec.com.erre.inventory.domain.ProductionNotFoundException;
 import ec.com.erre.inventory.domain.PurchaseNotFoundException;
 import ec.com.erre.inventory.domain.SupplierAlreadyExistsException;
 import ec.com.erre.inventory.domain.SupplierNotFoundException;
@@ -123,6 +124,11 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PurchaseNotFoundException.class)
     ResponseEntity<Object> purchaseNotFound(PurchaseNotFoundException ex, WebRequest request) {
         return problem(HttpStatus.NOT_FOUND, ErrorCode.PURCHASE_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(ProductionNotFoundException.class)
+    ResponseEntity<Object> productionNotFound(ProductionNotFoundException ex, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.PRODUCTION_NOT_FOUND, request);
     }
 
     @ExceptionHandler(InvalidPurchaseStateException.class)

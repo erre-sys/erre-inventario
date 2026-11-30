@@ -1,9 +1,11 @@
 package ec.com.erre.inventory.application;
 
 import ec.com.erre.inventory.domain.Movement;
+import ec.com.erre.inventory.domain.Production;
 import ec.com.erre.inventory.domain.Purchase;
 import ec.com.erre.inventory.domain.Stock;
 import ec.com.erre.inventory.domain.port.MovementRepository;
+import ec.com.erre.inventory.domain.port.ProductionRepository;
 import ec.com.erre.inventory.domain.port.PurchaseRepository;
 import ec.com.erre.inventory.domain.port.PurchaseSearch;
 import ec.com.erre.inventory.domain.port.ResultPage;
@@ -113,6 +115,44 @@ final class InMemoryStock {
                             purchase.voided(),
                             purchase.audit());
             stored.put(purchase.id(), numbered);
+            return numbered;
+        }
+    }
+
+    /** Productions; a new one takes the next number, like the database. */
+    static class Productions implements ProductionRepository {
+
+        final Map<UUID, Production> stored = new LinkedHashMap<>();
+
+        @Override
+        public ResultPage<Production> search(UUID itemId, int page, int size) {
+            var matching =
+                    stored.values().stream()
+                            .filter(production ->
+                                    itemId == null || production.item().id().equals(itemId))
+                            .toList()
+                            .reversed();
+            return new ResultPage<>(matching, page, size, matching.size());
+        }
+
+        @Override
+        public Optional<Production> findById(UUID id) {
+            return Optional.ofNullable(stored.get(id));
+        }
+
+        @Override
+        public Production add(Production production) {
+            var numbered =
+                    new Production(
+                            production.id(),
+                            stored.size() + 1L,
+                            production.item(),
+                            production.quantity(),
+                            production.stockUnit(),
+                            production.note(),
+                            production.consumptions(),
+                            production.audit());
+            stored.put(production.id(), numbered);
             return numbered;
         }
     }

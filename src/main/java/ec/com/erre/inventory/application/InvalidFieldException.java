@@ -15,7 +15,9 @@ public class InvalidFieldException extends RuntimeException {
         /** Missing, although another field of the request needs it. */
         REQUIRED,
         /** Does not have the format its type asks for (an identification number). */
-        INVALID_FORMAT
+        INVALID_FORMAT,
+        /** A physical count equal to the stock: there is nothing to adjust. */
+        SAME_AS_STOCK
     }
 
     private final String field;
