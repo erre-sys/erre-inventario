@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
     Conventions:
     - Every endpoint requires a Keycloak bearer token (realm `erre`). Required permissions are listed
       in each operation; roles map to permissions in the service (ADMIN: all; CAJERO, VENDEDOR: read
-      of units and items; CAJERO: read of suppliers).
+      of units and items; CAJERO: read of suppliers and purchases, exits of stock; every role: read
+      of stock).
+    - Money travels as text too, in dollars, up to 4 decimals (`"0.1817"`).
     - Nothing is deleted: records are inactivated (`active: false`).
     - Decimal values travel as strings to keep their exact precision (`"453.59237"`, `"2.5"`).
     - Errors use Problem Details (RFC 9457). `title` and `detail` are user-facing and in Spanish;
@@ -35,6 +37,14 @@ tags:
     description: |
       Who the business buys from. Every supplier has a unique identification (RUC, cédula or
       passport). Suppliers are not tied to items: what each one sells comes from the purchases.
+  - name: purchases
+    description: |
+      Purchases from suppliers: a draft can change; confirming it puts the stock in and updates
+      the weighted average costs; voiding a confirmed one takes that stock back out.
+  - name: stock
+    description: Stock and costs per item, the kardex, and the exits and adjustments by hand.
+  - name: productions
+    description: Batches of PREPARED items made from other items.
 paths:
   /units:
     get:
@@ -693,6 +703,439 @@ paths:
           $ref: '#/components/responses/SupplierAlreadyExists'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+  /purchases:
+    get:
+      tags: [purchases]
+      operationId: listPurchases
+      summary: List purchases, newest first
+      description: "Requires `purchases:read`."
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PurchaseStatus'
+        - name: supplier
+          in: query
+          description: Supplier id.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: First purchase date included.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Last purchase date included.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of purchases, by date and number, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchasePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [purchases]
+      operationId: createPurchase
+      summary: Create a purchase as a draft
+      description: |
+        Requires `purchases:create`. A draft does not move the stock and can be replaced or voided.
+        The supplier and the items must be active; PREPARED items are not bought (they come out of
+        a production). The unit of each line can be any unit of the dimension of the item: the
+        quantity is converted to its stock unit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseInput'
+            example:
+              supplierId: 3f1c2a9e-1b2c-4d5e-8f90-1a2b3c4d5e6f
+              date: '2026-11-28'
+              invoiceNumber: 001-002-000012345
+              items:
+                - itemId: 0b6f8c3e-4a51-4d1b-9a0e-6f2d3c1b7a10
+                  unit: unit
+                  quantity: '30'
+                  bonusQuantity: '15'
+                  unitPrice: '0.1817'
+                  vatRate: '0'
+      responses:
+        '201':
+          description: Draft created
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Purchase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /purchases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [purchases]
+      operationId: getPurchase
+      summary: Get one purchase with its lines
+      description: "Requires `purchases:read`."
+      responses:
+        '200':
+          description: The purchase
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Purchase'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PurchaseNotFound'
+    put:
+      tags: [purchases]
+      operationId: replacePurchase
+      summary: Replace a draft
+      description: |
+        Requires `purchases:create`. Only a DRAFT can change, and it is replaced whole (header and
+        lines), with the same rules as on creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseInput'
+      responses:
+        '200':
+          description: Draft replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Purchase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PurchaseNotFound'
+        '409':
+          $ref: '#/components/responses/InvalidPurchaseState'
+  /purchases/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [purchases]
+      operationId: confirmPurchase
+      summary: Confirm a draft
+      description: |
+        Requires `purchases:confirm`. Each line enters the stock (purchased plus bonus quantity, in
+        the stock unit) at the cost of the line spread over everything received, and the weighted
+        average costs of the item are recalculated, with and without VAT. The supplier and the
+        items must still be active.
+      responses:
+        '200':
+          description: Purchase confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Purchase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PurchaseNotFound'
+        '409':
+          $ref: '#/components/responses/InvalidPurchaseState'
+  /purchases/{id}/void:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [purchases]
+      operationId: voidPurchase
+      summary: Void a purchase
+      description: |
+        Requires `purchases:void`. A draft is simply voided. A confirmed purchase takes its stock
+        back out at the cost it entered; if part of it was already used, the response is a 409
+        `INSUFFICIENT_STOCK` and nothing changes. A voided purchase stays in the list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidInput'
+      responses:
+        '200':
+          description: Purchase voided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Purchase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PurchaseNotFound'
+        '409':
+          description: Already voided (`INVALID_PURCHASE_STATE`) or not enough stock to take back (`INSUFFICIENT_STOCK`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /stock:
+    get:
+      tags: [stock]
+      operationId: listStock
+      summary: Stock and costs of every item, paginated
+      description: "Requires `stock:read`. Items without movements have 0 stock and 0 cost."
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: text
+          in: query
+          description: Case-insensitive match on the item name.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: category
+          in: query
+          description: Category id.
+          schema:
+            type: string
+            format: uuid
+        - name: low
+          in: query
+          description: Only the items whose stock is below their minimum.
+          schema:
+            type: boolean
+        - name: active
+          in: query
+          description: Filter by the state of the item. Omitted returns both.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: One page of stock, by item name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /items/{id}/movements:
+    get:
+      tags: [stock]
+      operationId: listMovements
+      summary: Kardex of an item, newest first
+      description: |
+        Requires `stock:read`. Every entry and exit of the item with the balance and the average
+        costs right after it.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of movements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovementPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+  /stock-outputs:
+    post:
+      tags: [stock]
+      operationId: registerOutput
+      summary: Take stock out (consumption or waste)
+      description: |
+        Requires `stock:output`. The stock leaves at the current average cost. WASTE is the
+        unexpected loss (a broken egg, something expired) and needs a note with the reason. An
+        exit that would leave the stock below zero is refused (`INSUFFICIENT_STOCK`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutputInput'
+            example:
+              itemId: 0b6f8c3e-4a51-4d1b-9a0e-6f2d3c1b7a10
+              reason: WASTE
+              quantity: '2'
+              unit: unit
+              note: Se rompieron al descargar
+      responses:
+        '201':
+          description: The movement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/InsufficientStock'
+  /stock-adjustments:
+    post:
+      tags: [stock]
+      operationId: registerAdjustment
+      summary: Adjust the stock to a physical count
+      description: |
+        Requires `stock:adjust`. The difference between the counted quantity and the stock enters
+        or leaves at the current average cost, with the note as the reason. A count equal to the
+        stock is refused (nothing to adjust).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustmentInput'
+      responses:
+        '201':
+          description: The movement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Movement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /productions:
+    get:
+      tags: [productions]
+      operationId: listProductions
+      summary: List productions, newest first
+      description: "Requires `stock:read`."
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: item
+          in: query
+          description: Produced item id.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: One page of productions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [productions]
+      operationId: registerProduction
+      summary: Register a batch
+      description: |
+        Requires `productions:create`. The consumed items leave at their average cost and the
+        produced item (PREPARED) enters with the sum of those costs, spread over the quantity
+        produced. Each consumption needs enough stock (`INSUFFICIENT_STOCK`). Until the recipes
+        service exists, the consumptions are written by hand; later the same document arrives by
+        the `produccion-registrada` event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductionInput'
+      responses:
+        '201':
+          description: Production registered
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Production'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/InsufficientStock'
+  /productions/{id}:
+    get:
+      tags: [productions]
+      operationId: getProduction
+      summary: Get one production
+      description: "Requires `stock:read`."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The production
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Production'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ProductionNotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -825,6 +1268,46 @@ components:
             detail: Ya existe un proveedor con el RUC «1790012345001».
             instance: /api/v1/inventario/suppliers
             code: SUPPLIER_ALREADY_EXISTS
+    PurchaseNotFound:
+      description: No purchase with that id (code `PURCHASE_NOT_FOUND`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidPurchaseState:
+      description: The purchase is not in a state that allows it (code `INVALID_PURCHASE_STATE`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Estado de la compra no válido
+            status: 409
+            detail: La compra 12 está confirmada y ya no se puede cambiar.
+            instance: /api/v1/inventario/purchases/0b6f8c3e-4a51-4d1b-9a0e-6f2d3c1b7a10
+            code: INVALID_PURCHASE_STATE
+    InsufficientStock:
+      description: |
+        Not enough stock (code `INSUFFICIENT_STOCK`). The detail names the item, what is available
+        and what was asked, in its stock unit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Stock insuficiente
+            status: 409
+            detail: 'No hay suficiente «Huevo»: hay 12 unit y se necesitan 30 unit.'
+            instance: /api/v1/inventario/stock-outputs
+            code: INSUFFICIENT_STOCK
+    ProductionNotFound:
+      description: No production with that id (code `PRODUCTION_NOT_FOUND`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     UnsupportedMediaType:
       description: The body is not `application/merge-patch+json` (code `UNSUPPORTED_MEDIA_TYPE`)
       content:
@@ -1358,6 +1841,501 @@ components:
             $ref: '#/components/schemas/Supplier'
         page:
           $ref: '#/components/schemas/PageMetadata'
+    Money:
+      allOf:
+        - $ref: '#/components/schemas/Decimal'
+      pattern: '^\d{1,10}(\.\d{1,4})?$'
+      description: An amount in dollars, up to 4 decimals (prices and costs per unit need them).
+      examples: ['5.45']
+    VatRate:
+      allOf:
+        - $ref: '#/components/schemas/Decimal'
+      pattern: '^\d{1,2}(\.\d{1,2})?$'
+      description: VAT percent of the line (15, 5, 0...). It can change between purchases of the same item.
+      examples: ['15']
+    PositiveQuantity:
+      allOf:
+        - $ref: '#/components/schemas/QuantityValue'
+      description: Greater than zero, up to 3 decimals.
+    Note:
+      type: string
+      minLength: 1
+      maxLength: 200
+    ItemRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/ItemName'
+    PurchaseStatus:
+      type: string
+      enum: [DRAFT, CONFIRMED, VOIDED]
+    PurchaseInput:
+      type: object
+      additionalProperties: false
+      required: [supplierId, date, items]
+      properties:
+        supplierId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+          description: Date of the invoice. The due date adds the credit days of the supplier.
+        invoiceNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+        notes:
+          $ref: '#/components/schemas/Notes'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PurchaseLineInput'
+    PurchaseLineInput:
+      type: object
+      additionalProperties: false
+      required: [itemId, unit, quantity, unitPrice, vatRate]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        unit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        quantity:
+          allOf:
+            - $ref: '#/components/schemas/PositiveQuantity'
+          description: Bought (and paid) quantity, in `unit`.
+        bonusQuantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          default: '0'
+          description: Received for free, in `unit`. Its cost is the paid amount spread over everything received.
+        unitPrice:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Price of one `unit` without VAT, as on the invoice.
+        vatRate:
+          $ref: '#/components/schemas/VatRate'
+    PurchaseLine:
+      type: object
+      additionalProperties: false
+      required: [line, item, unit, quantity, bonusQuantity, unitPrice, vatRate, net, vat, total, stockQuantity, stockUnit, unitCost, unitCostWithVat]
+      properties:
+        line:
+          type: integer
+          minimum: 1
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        unit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        quantity:
+          $ref: '#/components/schemas/QuantityValue'
+        bonusQuantity:
+          $ref: '#/components/schemas/QuantityValue'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        vatRate:
+          $ref: '#/components/schemas/VatRate'
+        net:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: quantity × unitPrice, rounded to cents.
+        vat:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: net × vatRate / 100, rounded to cents.
+        total:
+          $ref: '#/components/schemas/Money'
+        stockQuantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: Everything received (quantity + bonus), in the stock unit of the item.
+        stockUnit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        unitCost:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Cost of one stock unit without VAT (net / stockQuantity).
+        unitCostWithVat:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Cost of one stock unit with VAT (total / stockQuantity).
+    Purchase:
+      type: object
+      additionalProperties: false
+      required: [id, number, supplier, date, dueDate, status, items, net, vat, total, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          description: Consecutive number of the purchase in the business.
+        supplier:
+          type: object
+          additionalProperties: false
+          required: [id, legalName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            legalName:
+              $ref: '#/components/schemas/LegalName'
+        date:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+          description: date + credit days of the supplier when the purchase was saved.
+        invoiceNumber:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PurchaseStatus'
+        notes:
+          oneOf:
+            - $ref: '#/components/schemas/Notes'
+            - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseLine'
+        net:
+          $ref: '#/components/schemas/Money'
+        vat:
+          $ref: '#/components/schemas/Money'
+        total:
+          $ref: '#/components/schemas/Money'
+        confirmedBy:
+          type: [string, 'null']
+        confirmedAt:
+          type: [string, 'null']
+          format: date-time
+        voidedBy:
+          type: [string, 'null']
+        voidedAt:
+          type: [string, 'null']
+          format: date-time
+        voidReason:
+          type: [string, 'null']
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: [string, 'null']
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+    PurchaseSummary:
+      type: object
+      additionalProperties: false
+      required: [id, number, supplier, date, dueDate, status, lines, total]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        supplier:
+          type: object
+          additionalProperties: false
+          required: [id, legalName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            legalName:
+              $ref: '#/components/schemas/LegalName'
+        date:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        invoiceNumber:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/PurchaseStatus'
+        lines:
+          type: integer
+        total:
+          $ref: '#/components/schemas/Money'
+    PurchasePage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseSummary'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    VoidInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          $ref: '#/components/schemas/Note'
+    StockEntry:
+      type: object
+      additionalProperties: false
+      required: [item, kind, category, stockUnit, dimension, quantity, minimumStock, low, averageCost, averageCostWithVat, active]
+      properties:
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        kind:
+          $ref: '#/components/schemas/ItemKind'
+        category:
+          type: string
+          description: Category name.
+        stockUnit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        dimension:
+          $ref: '#/components/schemas/Dimension'
+        quantity:
+          $ref: '#/components/schemas/QuantityValue'
+        minimumStock:
+          $ref: '#/components/schemas/QuantityValue'
+        low:
+          type: boolean
+          description: The quantity is below the minimum stock.
+        averageCost:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Weighted average cost of one stock unit, without VAT.
+        averageCostWithVat:
+          $ref: '#/components/schemas/Money'
+        lastCost:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Cost of one stock unit in the last confirmed purchase, without VAT (reference).
+        lastCostWithVat:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        active:
+          type: boolean
+    StockPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockEntry'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    MovementType:
+      type: string
+      enum: [PURCHASE, PURCHASE_VOID, CONSUMPTION, WASTE, ADJUSTMENT, PRODUCTION_INPUT, PRODUCTION_OUTPUT]
+      description: |
+        PURCHASE: a confirmed purchase. PURCHASE_VOID: its reversal. CONSUMPTION and WASTE: exits.
+        ADJUSTMENT: a physical count. PRODUCTION_INPUT: consumed by a batch. PRODUCTION_OUTPUT: the
+        batch produced.
+    Movement:
+      type: object
+      additionalProperties: false
+      required: [id, item, type, direction, quantity, unitCost, unitCostWithVat, balance, averageCost, averageCostWithVat, occurredAt, createdBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        type:
+          $ref: '#/components/schemas/MovementType'
+        direction:
+          type: string
+          enum: [IN, OUT]
+        quantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: In the stock unit of the item.
+        unitCost:
+          $ref: '#/components/schemas/Money'
+        unitCostWithVat:
+          $ref: '#/components/schemas/Money'
+        balance:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: Stock right after the movement.
+        averageCost:
+          $ref: '#/components/schemas/Money'
+        averageCostWithVat:
+          $ref: '#/components/schemas/Money'
+        document:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [type, id, number]
+              properties:
+                type:
+                  type: string
+                  enum: [PURCHASE, PRODUCTION]
+                id:
+                  type: string
+                  format: uuid
+                number:
+                  type: integer
+            - type: 'null'
+        note:
+          type: [string, 'null']
+        occurredAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+    MovementPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movement'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    OutputInput:
+      type: object
+      additionalProperties: false
+      required: [itemId, reason, quantity, unit]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [CONSUMPTION, WASTE]
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        unit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        note:
+          allOf:
+            - $ref: '#/components/schemas/Note'
+          description: Required for WASTE.
+    AdjustmentInput:
+      type: object
+      additionalProperties: false
+      required: [itemId, countedQuantity, unit, note]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        countedQuantity:
+          $ref: '#/components/schemas/QuantityValue'
+        unit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        note:
+          $ref: '#/components/schemas/Note'
+    ProductionInput:
+      type: object
+      additionalProperties: false
+      required: [itemId, quantity, unit, consumptions]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+          description: The PREPARED item produced.
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        unit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        note:
+          $ref: '#/components/schemas/Note'
+        consumptions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemId, quantity, unit]
+            properties:
+              itemId:
+                type: string
+                format: uuid
+              quantity:
+                $ref: '#/components/schemas/PositiveQuantity'
+              unit:
+                $ref: '#/components/schemas/UnitCodeValue'
+    Production:
+      type: object
+      additionalProperties: false
+      required: [id, number, item, quantity, stockUnit, cost, costWithVat, unitCost, unitCostWithVat, consumptions, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        quantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: Produced, in the stock unit of the item.
+        stockUnit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        cost:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Sum of the consumptions, without VAT.
+        costWithVat:
+          $ref: '#/components/schemas/Money'
+        unitCost:
+          $ref: '#/components/schemas/Money'
+        unitCostWithVat:
+          $ref: '#/components/schemas/Money'
+        note:
+          type: [string, 'null']
+        consumptions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [item, quantity, stockUnit, unitCost, unitCostWithVat]
+            properties:
+              item:
+                $ref: '#/components/schemas/ItemRef'
+              quantity:
+                $ref: '#/components/schemas/QuantityValue'
+              stockUnit:
+                $ref: '#/components/schemas/UnitCodeValue'
+              unitCost:
+                $ref: '#/components/schemas/Money'
+              unitCostWithVat:
+                $ref: '#/components/schemas/Money'
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    ProductionPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Production'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
     Problem:
       type: object
       description: Problem Details (RFC 9457) with a stable `code` and optional field errors.
@@ -1376,7 +2354,7 @@ components:
           type: string
         code:
           type: string
-          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
+          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, PURCHASE_NOT_FOUND, INVALID_PURCHASE_STATE, INSUFFICIENT_STOCK, PRODUCTION_NOT_FOUND, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
         errors:
           type: array
           items:
