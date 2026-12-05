@@ -23,6 +23,11 @@ final class Decimals {
         return value == null ? null : money(value);
     }
 
+    /** Money in cents: always 2 decimals ("5.00"), so amounts read the same in every response. */
+    static BigDecimal cents(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
     /** Plain notation keeping the scale: a conversion result keeps its 3 decimal places. */
     static String plain(BigDecimal value) {
         return value.toPlainString();

@@ -12,6 +12,7 @@ import java.util.UUID;
  *
  * @param number consecutive number in the business; 0 until it is stored
  * @param dueDate date plus the credit days of the supplier
+ * @param paid what the active payments paid of it; 0 unless it is confirmed
  * @param confirmed who confirmed it and when; null until then
  * @param voided who voided it, when and why; null until then
  * @param audit who created and changed it; null until it is stored
@@ -26,6 +27,7 @@ public record Purchase(
         PurchaseStatus status,
         String notes,
         List<PurchaseLine> lines,
+        BigDecimal paid,
         Stamp confirmed,
         VoidStamp voided,
         Audit audit) {
@@ -56,6 +58,17 @@ public record Purchase(
             throw new IllegalArgumentException("From 1 to " + MAX_LINES + " lines");
         }
         lines = List.copyOf(lines);
+        if (paid == null || paid.signum() < 0) {
+            throw new IllegalArgumentException("What is paid cannot be negative");
+        }
+        if (status != PurchaseStatus.CONFIRMED && paid.signum() != 0) {
+            throw new IllegalArgumentException("Only a confirmed purchase is paid");
+        }
+        var total =
+                lines.stream().map(PurchaseLine::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (paid.compareTo(total) > 0) {
+            throw new IllegalArgumentException("A purchase cannot be paid beyond its total");
+        }
     }
 
     /** A new draft, due after the credit days of the supplier. */
@@ -76,6 +89,7 @@ public record Purchase(
                 PurchaseStatus.DRAFT,
                 notes,
                 lines,
+                BigDecimal.ZERO,
                 null,
                 null,
                 null);
@@ -94,6 +108,7 @@ public record Purchase(
                 status,
                 draft.notes(),
                 draft.lines(),
+                BigDecimal.ZERO,
                 null,
                 null,
                 audit);
@@ -111,14 +126,21 @@ public record Purchase(
                 PurchaseStatus.CONFIRMED,
                 notes,
                 lines,
+                BigDecimal.ZERO,
                 new Stamp(by, at),
                 null,
                 audit);
     }
 
+    /**
+     * @throws PurchaseHasPaymentsException if active payments paid part of it: void them first
+     */
     public Purchase voidIt(String by, Instant at, String reason) {
         if (status == PurchaseStatus.VOIDED) {
             throw new InvalidPurchaseStateException(number, status);
+        }
+        if (paid.signum() > 0) {
+            throw new PurchaseHasPaymentsException(number);
         }
         Texts.checkRequired(reason, 200, "Void reason");
         return new Purchase(
@@ -131,6 +153,7 @@ public record Purchase(
                 PurchaseStatus.VOIDED,
                 notes,
                 lines,
+                BigDecimal.ZERO,
                 confirmed,
                 new VoidStamp(by, at, reason),
                 audit);
@@ -146,6 +169,65 @@ public record Purchase(
 
     public BigDecimal total() {
         return net().add(vat());
+    }
+
+    /** Still owed: total − paid. 0 for drafts and voided purchases. */
+    public BigDecimal balance() {
+        return status == PurchaseStatus.CONFIRMED ? total().subtract(paid) : BigDecimal.ZERO;
+    }
+
+    /** Of a confirmed purchase; null for drafts and voided purchases. */
+    public PaymentState paymentState() {
+        if (status != PurchaseStatus.CONFIRMED) {
+            return null;
+        }
+        if (balance().signum() == 0) {
+            return PaymentState.PAID;
+        }
+        return paid.signum() == 0 ? PaymentState.UNPAID : PaymentState.PARTIAL;
+    }
+
+    /** How much of a confirmed purchase is paid. */
+    public enum PaymentState {
+        UNPAID,
+        PARTIAL,
+        PAID
+    }
+
+    /**
+     * A confirmed purchase with an amount more paid.
+     *
+     * @throws InvalidPurchaseStateException if it is not confirmed
+     * @throws IllegalArgumentException if the amount is not positive or exceeds the balance
+     */
+    public Purchase pay(BigDecimal amount) {
+        requireStatus(PurchaseStatus.CONFIRMED);
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(balance()) > 0) {
+            throw new IllegalArgumentException("A payment must be positive and within the balance");
+        }
+        return withPaid(paid.add(amount));
+    }
+
+    /** The purchase owing again what a voided payment had paid. */
+    public Purchase unpay(BigDecimal amount) {
+        return withPaid(paid.subtract(amount));
+    }
+
+    private Purchase withPaid(BigDecimal newPaid) {
+        return new Purchase(
+                id,
+                number,
+                supplier,
+                date,
+                dueDate,
+                invoiceNumber,
+                status,
+                notes,
+                lines,
+                newPaid,
+                confirmed,
+                voided,
+                audit);
     }
 
     private void requireStatus(PurchaseStatus required) {
