@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -1183,6 +1183,27 @@ paths:
                 $ref: '#/components/schemas/LotPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /alerts:
+    get:
+      tags: [stock]
+      operationId: listAlerts
+      summary: The alerts of the bell, from the most urgent
+      description: |
+        Requires `stock:read`. Lots expired with stock, purchases overdue, items below their
+        minimum, lots that expire and purchases due within the next days (7 by default). The
+        alerts about purchases are only for who has `payments:read`. Only alerts with something
+        to look at are listed; title and detail are in Spanish, ready to show.
+      responses:
+        '200':
+          description: The alerts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertList'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2811,6 +2832,31 @@ components:
             $ref: '#/components/schemas/Lot'
         page:
           $ref: '#/components/schemas/PageMetadata'
+    AlertList:
+      type: array
+      items:
+        $ref: '#/components/schemas/Alert'
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [kind, severity, count, title, detail]
+      properties:
+        kind:
+          type: string
+          enum: [LOT_EXPIRED, PURCHASE_OVERDUE, LOW_STOCK, LOT_EXPIRING, PURCHASE_DUE]
+        severity:
+          type: string
+          enum: [DANGER, WARNING]
+          description: DANGER already happened; WARNING is about to, or below the minimum.
+        count:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          examples: ['Stock bajo']
+        detail:
+          type: string
+          examples: ['2 insumos bajo su mínimo: Harina, Huevo.']
     Problem:
       type: object
       description: Problem Details (RFC 9457) with a stable `code` and optional field errors.

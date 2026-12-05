@@ -70,6 +70,11 @@ class JpaPurchaseRepository implements PurchaseRepository {
                     } else if (Boolean.FALSE.equals(search.payable())) {
                         predicates.add(cb.equal(root.get("paid"), root.get("total")));
                     }
+                    if (search.dueBy() != null) {
+                        predicates.add(
+                                cb.lessThanOrEqualTo(
+                                        root.<LocalDate>get("dueDate"), search.dueBy()));
+                    }
                     if (Boolean.TRUE.equals(search.overdue())) {
                         predicates.add(cb.lessThan(root.<LocalDate>get("dueDate"), search.today()));
                     }
