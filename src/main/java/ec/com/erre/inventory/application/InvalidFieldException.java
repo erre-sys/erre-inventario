@@ -17,7 +17,11 @@ public class InvalidFieldException extends RuntimeException {
         /** Does not have the format its type asks for (an identification number). */
         INVALID_FORMAT,
         /** A physical count equal to the stock: there is nothing to adjust. */
-        SAME_AS_STOCK
+        SAME_AS_STOCK,
+        /** More than what is still owed of a purchase. */
+        EXCEEDS_BALANCE,
+        /** The same thing twice in one request. */
+        DUPLICATE
     }
 
     private final String field;

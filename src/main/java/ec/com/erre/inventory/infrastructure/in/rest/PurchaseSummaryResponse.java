@@ -15,7 +15,9 @@ record PurchaseSummaryResponse(
         String invoiceNumber,
         PurchaseStatus status,
         int lines,
-        String total) {
+        String total,
+        String balance,
+        Purchase.PaymentState paymentStatus) {
 
     static PurchaseSummaryResponse from(Purchase purchase) {
         return new PurchaseSummaryResponse(
@@ -28,6 +30,8 @@ record PurchaseSummaryResponse(
                 purchase.invoiceNumber(),
                 purchase.status(),
                 purchase.lines().size(),
-                Decimals.plain(purchase.total()));
+                Decimals.plain(purchase.total()),
+                Decimals.plain(Decimals.cents(purchase.balance())),
+                purchase.paymentState());
     }
 }

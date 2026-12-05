@@ -25,6 +25,9 @@ public final class Permissions {
     public static final String STOCK_READ = "stock:read";
     public static final String STOCK_OUTPUT = "stock:output";
     public static final String STOCK_ADJUST = "stock:adjust";
+    public static final String PAYMENTS_READ = "payments:read";
+    public static final String PAYMENTS_CREATE = "payments:create";
+    public static final String PAYMENTS_VOID = "payments:void";
     public static final String PRODUCTIONS_CREATE = "productions:create";
 
     private static final Map<String, Set<String>> BY_ROLE =
@@ -47,6 +50,9 @@ public final class Permissions {
                                     STOCK_READ,
                                     STOCK_OUTPUT,
                                     STOCK_ADJUST,
+                                    PAYMENTS_READ,
+                                    PAYMENTS_CREATE,
+                                    PAYMENTS_VOID,
                                     PRODUCTIONS_CREATE),
                     "CAJERO",
                             Set.of(
@@ -55,7 +61,8 @@ public final class Permissions {
                                     SUPPLIERS_READ,
                                     PURCHASES_READ,
                                     STOCK_READ,
-                                    STOCK_OUTPUT),
+                                    STOCK_OUTPUT,
+                                    PAYMENTS_READ),
                     "VENDEDOR", Set.of(UNITS_READ, ITEMS_READ, STOCK_READ));
 
     private Permissions() {}

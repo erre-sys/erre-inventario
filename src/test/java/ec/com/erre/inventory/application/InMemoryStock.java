@@ -4,7 +4,9 @@ import ec.com.erre.inventory.domain.Movement;
 import ec.com.erre.inventory.domain.Production;
 import ec.com.erre.inventory.domain.Purchase;
 import ec.com.erre.inventory.domain.Stock;
+import ec.com.erre.inventory.domain.SupplierPayment;
 import ec.com.erre.inventory.domain.port.MovementRepository;
+import ec.com.erre.inventory.domain.port.Payable;
 import ec.com.erre.inventory.domain.port.ProductionRepository;
 import ec.com.erre.inventory.domain.port.PurchaseRepository;
 import ec.com.erre.inventory.domain.port.PurchaseSearch;
@@ -12,6 +14,7 @@ import ec.com.erre.inventory.domain.port.ResultPage;
 import ec.com.erre.inventory.domain.port.StockEntry;
 import ec.com.erre.inventory.domain.port.StockRepository;
 import ec.com.erre.inventory.domain.port.StockSearch;
+import ec.com.erre.inventory.domain.port.SupplierPaymentRepository;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,7 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Fake stock, kardex and purchases for the use case tests. */
+/** Fake stock, kardex, purchases and payments for the use case tests. */
 final class InMemoryStock {
 
     private InMemoryStock() {}
@@ -97,6 +100,19 @@ final class InMemoryStock {
             return Optional.ofNullable(stored.get(id));
         }
 
+        final List<UUID> locks = new ArrayList<>();
+
+        @Override
+        public Optional<Purchase> lock(UUID id) {
+            locks.add(id);
+            return findById(id);
+        }
+
+        @Override
+        public List<Payable> payables(LocalDate today) {
+            return List.of();
+        }
+
         @Override
         public Purchase save(Purchase purchase) {
             var number = stored.containsKey(purchase.id()) ? purchase.number() : next++;
@@ -111,10 +127,55 @@ final class InMemoryStock {
                             purchase.status(),
                             purchase.notes(),
                             purchase.lines(),
+                            purchase.paid(),
                             purchase.confirmed(),
                             purchase.voided(),
                             purchase.audit());
             stored.put(purchase.id(), numbered);
+            return numbered;
+        }
+    }
+
+    /** Payments to suppliers; a new one takes the next number, like the database. */
+    static class Payments implements SupplierPaymentRepository {
+
+        final Map<UUID, SupplierPayment> stored = new LinkedHashMap<>();
+
+        @Override
+        public ResultPage<SupplierPayment> search(
+                UUID supplierId, Boolean active, LocalDate from, LocalDate to, int page, int size) {
+            var matching =
+                    stored.values().stream()
+                            .filter(payment ->
+                                    supplierId == null
+                                            || payment.supplier().id().equals(supplierId))
+                            .filter(payment -> active == null || payment.active() == active)
+                            .toList()
+                            .reversed();
+            return new ResultPage<>(matching, page, size, matching.size());
+        }
+
+        @Override
+        public Optional<SupplierPayment> findById(UUID id) {
+            return Optional.ofNullable(stored.get(id));
+        }
+
+        @Override
+        public SupplierPayment save(SupplierPayment payment) {
+            var number = stored.containsKey(payment.id()) ? payment.number() : stored.size() + 1L;
+            var numbered =
+                    new SupplierPayment(
+                            payment.id(),
+                            number,
+                            payment.supplier(),
+                            payment.date(),
+                            payment.method(),
+                            payment.reference(),
+                            payment.notes(),
+                            payment.allocations(),
+                            payment.voided(),
+                            payment.audit());
+            stored.put(payment.id(), numbered);
             return numbered;
         }
     }

@@ -130,11 +130,12 @@ public class PurchaseService {
 
     /**
      * Voids a purchase. A confirmed one takes back the stock it put in, at the cost it entered
-     * with; if part of it was used, nothing changes ({@code InsufficientStockException}).
+     * with; if part of it was used, nothing changes ({@code InsufficientStockException}). The
+     * purchase is locked, so a payment cannot pay it while it is voided.
      */
     @Transactional
     public Purchase voidIt(UUID id, String reason) {
-        var purchase = get(id);
+        var purchase = purchases.lock(id).orElseThrow(() -> new PurchaseNotFoundException(id));
         var voided =
                 purchase.voidIt(user(), Instant.now(clock), reason == null ? null : reason.strip());
         if (purchase.status() == PurchaseStatus.CONFIRMED) {
