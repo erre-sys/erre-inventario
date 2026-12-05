@@ -46,6 +46,7 @@ class PurchaseServiceTest {
     private final InMemorySupplierRepository suppliers = new InMemorySupplierRepository();
     private final InMemoryStock.Stocks stocks = new InMemoryStock.Stocks();
     private final InMemoryStock.Movements movements = new InMemoryStock.Movements();
+    private final InMemoryStock.Lots lots = new InMemoryStock.Lots();
     private final PurchaseService service =
             new PurchaseService(
                     new InMemoryStock.Purchases(),
@@ -55,7 +56,8 @@ class PurchaseServiceTest {
                     stocks,
                     movements,
                     () -> Optional.of("eromero"),
-                    Clock.fixed(NOW, ZoneOffset.UTC));
+                    Clock.fixed(NOW, ZoneOffset.UTC),
+                    lots.service(Clock.fixed(NOW, ZoneOffset.UTC)));
 
     private final Item egg =
             items.save(

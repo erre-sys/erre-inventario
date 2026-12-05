@@ -47,6 +47,7 @@ class SupplierPaymentServiceTest {
     private final InMemoryStock.Purchases purchaseStore = new InMemoryStock.Purchases();
     private final InMemoryStock.Payments paymentStore = new InMemoryStock.Payments();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final InMemoryStock.Lots lots = new InMemoryStock.Lots();
     private final PurchaseService purchases =
             new PurchaseService(
                     purchaseStore,
@@ -56,7 +57,8 @@ class SupplierPaymentServiceTest {
                     new InMemoryStock.Stocks(),
                     new InMemoryStock.Movements(),
                     () -> Optional.of("eromero"),
-                    clock);
+                    clock,
+                    lots.service(clock));
     private final SupplierPaymentService service =
             new SupplierPaymentService(
                     paymentStore,

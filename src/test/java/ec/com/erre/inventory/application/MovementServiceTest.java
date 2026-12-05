@@ -16,6 +16,9 @@ import ec.com.erre.inventory.domain.MovementType.Direction;
 import ec.com.erre.inventory.domain.ProductionNotFoundException;
 import ec.com.erre.inventory.domain.Unit;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -34,13 +37,16 @@ class MovementServiceTest {
     private final InMemoryItemRepository items = new InMemoryItemRepository();
     private final InMemoryStock.Stocks stocks = new InMemoryStock.Stocks();
     private final InMemoryStock.Movements movements = new InMemoryStock.Movements();
+    private final InMemoryStock.Lots lots = new InMemoryStock.Lots();
     private final MovementService service =
             new MovementService(
                     items,
                     new InMemoryUnitRepository().with(UNIT, GRAM, KILO),
                     stocks,
                     movements,
-                    new InMemoryStock.Productions());
+                    new InMemoryStock.Productions(),
+                    lots.service(
+                            Clock.fixed(Instant.parse("2026-12-05T15:00:00Z"), ZoneOffset.UTC)));
 
     private final Item egg =
             items.save(

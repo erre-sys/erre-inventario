@@ -60,6 +60,9 @@ class ItemEntity {
     @Column(name = "yield_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal yieldPercent;
 
+    @Column(name = "tracks_lots", nullable = false)
+    private boolean tracksLots;
+
     @Column(nullable = false)
     private boolean active;
 
@@ -95,6 +98,7 @@ class ItemEntity {
         setMinimumStock(item.minimumStock());
         setGramsPerUnit(item.gramsPerUnit());
         setYieldPercent(item.yieldPercent());
+        setTracksLots(item.tracksLots());
         setActive(item.active());
     }
 
@@ -109,6 +113,7 @@ class ItemEntity {
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 active,
                 new Audit(createdBy, createdAt, updatedBy, updatedAt));
     }

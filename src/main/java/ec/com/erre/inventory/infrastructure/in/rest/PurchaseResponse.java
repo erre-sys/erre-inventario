@@ -55,7 +55,9 @@ record PurchaseResponse(
             String stockQuantity,
             String stockUnit,
             String unitCost,
-            String unitCostWithVat) {
+            String unitCostWithVat,
+            String lotCode,
+            LocalDate expiryDate) {
 
         static Line from(PurchaseLine line) {
             return new Line(
@@ -72,7 +74,9 @@ record PurchaseResponse(
                     Decimals.compact(line.stockQuantity()),
                     line.stockUnit(),
                     Decimals.money(line.unitCost()),
-                    Decimals.money(line.unitCostWithVat()));
+                    Decimals.money(line.unitCostWithVat()),
+                    line.lot() == null ? null : line.lot().code(),
+                    line.lot() == null ? null : line.lot().expiryDate());
         }
     }
 

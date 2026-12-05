@@ -4,6 +4,7 @@ import ec.com.erre.inventory.application.InvalidFieldException.Reason;
 import ec.com.erre.inventory.domain.Item;
 import ec.com.erre.inventory.domain.ItemKind;
 import ec.com.erre.inventory.domain.ItemRef;
+import ec.com.erre.inventory.domain.LotInfo;
 import ec.com.erre.inventory.domain.Movement;
 import ec.com.erre.inventory.domain.Movement.DocumentRef;
 import ec.com.erre.inventory.domain.Movement.DocumentType;
@@ -53,6 +54,7 @@ public class PurchaseService {
     private final MovementRepository movements;
     private final AuditorAware<String> auditor;
     private final Clock clock;
+    private final LotService lots;
 
     public PurchaseService(
             PurchaseRepository purchases,
@@ -62,7 +64,8 @@ public class PurchaseService {
             StockRepository stocks,
             MovementRepository movements,
             AuditorAware<String> auditor,
-            Clock clock) {
+            Clock clock,
+            LotService lots) {
         this.purchases = purchases;
         this.suppliers = suppliers;
         this.items = items;
@@ -71,6 +74,7 @@ public class PurchaseService {
         this.movements = movements;
         this.auditor = auditor;
         this.clock = clock;
+        this.lots = lots;
     }
 
     public ResultPage<Purchase> list(PurchaseSearch search) {
@@ -102,12 +106,22 @@ public class PurchaseService {
         var purchase = get(id);
         var confirmed = purchase.confirm(user(), Instant.now(clock));
         activeSupplier(purchase.supplier().id());
+        var bought = new ArrayList<Item>();
         for (int index = 0; index < purchase.lines().size(); index++) {
-            activeItem(purchase.lines().get(index).item().id(), index);
+            var item = activeItem(purchase.lines().get(index).item().id(), index);
+            if (item.tracksLots() && purchase.lines().get(index).lot() == null) {
+                // It got lots after the draft was saved: the draft has to say the expiry.
+                throw new InvalidFieldException(field(index, "expiryDate"), Reason.REQUIRED);
+            }
+            bought.add(item);
         }
         var document = new DocumentRef(DocumentType.PURCHASE, purchase.id(), purchase.number());
         var stock = locked(purchase);
-        for (var line : purchase.lines()) {
+        for (int index = 0; index < purchase.lines().size(); index++) {
+            var line = purchase.lines().get(index);
+            if (bought.get(index).tracksLots()) {
+                lots.receive(bought.get(index), line.stockQuantity(), line.lot(), document);
+            }
             var before = stock.get(line.item().id());
             var after =
                     before.enter(line.stockQuantity(), line.unitCost(), line.unitCostWithVat())
@@ -141,6 +155,7 @@ public class PurchaseService {
         if (purchase.status() == PurchaseStatus.CONFIRMED) {
             var document = new DocumentRef(DocumentType.PURCHASE, purchase.id(), purchase.number());
             var stock = locked(purchase);
+            lots.takeBack(document);
             for (var line : purchase.lines()) {
                 var before = stock.get(line.item().id());
                 var after =
@@ -218,7 +233,26 @@ public class PurchaseService {
                 data.unitPrice(),
                 data.vatRate(),
                 item.stockUnit(),
-                received);
+                received,
+                lot(index, item, data));
+    }
+
+    /** The lot of a line: required (its expiry) for an item with lots, and only for it. */
+    private static LotInfo lot(int index, Item item, NewPurchase.Line data) {
+        var code = optional(data.lotCode());
+        if (!item.tracksLots()) {
+            if (data.expiryDate() != null) {
+                throw new InvalidFieldException(field(index, "expiryDate"), Reason.NOT_APPLICABLE);
+            }
+            if (code != null) {
+                throw new InvalidFieldException(field(index, "lotCode"), Reason.NOT_APPLICABLE);
+            }
+            return null;
+        }
+        if (data.expiryDate() == null) {
+            throw new InvalidFieldException(field(index, "expiryDate"), Reason.REQUIRED);
+        }
+        return new LotInfo(code, data.expiryDate());
     }
 
     private Supplier activeSupplier(UUID id) {

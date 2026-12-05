@@ -1,10 +1,13 @@
 package ec.com.erre.inventory.application;
 
+import ec.com.erre.inventory.domain.Lot;
 import ec.com.erre.inventory.domain.Movement;
+import ec.com.erre.inventory.domain.Movement.DocumentType;
 import ec.com.erre.inventory.domain.Production;
 import ec.com.erre.inventory.domain.Purchase;
 import ec.com.erre.inventory.domain.Stock;
 import ec.com.erre.inventory.domain.SupplierPayment;
+import ec.com.erre.inventory.domain.port.LotRepository;
 import ec.com.erre.inventory.domain.port.MovementRepository;
 import ec.com.erre.inventory.domain.port.Payable;
 import ec.com.erre.inventory.domain.port.ProductionRepository;
@@ -15,7 +18,10 @@ import ec.com.erre.inventory.domain.port.StockEntry;
 import ec.com.erre.inventory.domain.port.StockRepository;
 import ec.com.erre.inventory.domain.port.StockSearch;
 import ec.com.erre.inventory.domain.port.SupplierPaymentRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -177,6 +183,61 @@ final class InMemoryStock {
                             payment.audit());
             stored.put(payment.id(), numbered);
             return numbered;
+        }
+    }
+
+    /** Lots, in the order they entered. */
+    static class Lots implements LotRepository {
+
+        final Map<UUID, Lot> stored = new LinkedHashMap<>();
+
+        /** A lot service on these lots, for the use case tests. */
+        LotService service(Clock clock) {
+            return new LotService(this, clock, ZoneId.of("America/Guayaquil"));
+        }
+
+        @Override
+        public List<Lot> available(UUID itemId) {
+            return stored.values().stream()
+                    .filter(lot -> lot.item().id().equals(itemId) && lot.quantity().signum() > 0)
+                    .sorted(Comparator.comparing((Lot lot) -> lot.info().expiryDate()))
+                    .toList();
+        }
+
+        @Override
+        public List<Lot> bySource(DocumentType type, UUID sourceId) {
+            return stored.values().stream()
+                    .filter(lot ->
+                            lot.source().type() == type && lot.source().id().equals(sourceId))
+                    .toList();
+        }
+
+        @Override
+        public ResultPage<Lot> search(UUID itemId, LocalDate expiringBy, int page, int size) {
+            var matching =
+                    stored.values().stream()
+                            .filter(lot -> lot.quantity().signum() > 0)
+                            .filter(lot -> itemId == null || lot.item().id().equals(itemId))
+                            .filter(lot ->
+                                    expiringBy == null
+                                            || !lot.info().expiryDate().isAfter(expiringBy))
+                            .sorted(Comparator.comparing((Lot lot) -> lot.info().expiryDate()))
+                            .toList();
+            return new ResultPage<>(matching, page, size, matching.size());
+        }
+
+        @Override
+        public Lot save(Lot lot) {
+            stored.put(lot.id(), lot);
+            return lot;
+        }
+
+        /** What is left of the lots of an item. */
+        BigDecimal left(UUID itemId) {
+            return stored.values().stream()
+                    .filter(lot -> lot.item().id().equals(itemId))
+                    .map(Lot::quantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
     }
 
