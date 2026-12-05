@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -917,7 +917,7 @@ paths:
         '404':
           $ref: '#/components/responses/PurchaseNotFound'
         '409':
-          description: Already voided (`INVALID_PURCHASE_STATE`), with active payments (`PURCHASE_HAS_PAYMENTS`) or not enough stock to take back (`INSUFFICIENT_STOCK`)
+          description: Already voided (`INVALID_PURCHASE_STATE`), with active payments (`PURCHASE_HAS_PAYMENTS`), not enough stock to take back (`INSUFFICIENT_STOCK`) or a lot of it already used (`LOT_ALREADY_USED`)
           content:
             application/problem+json:
               schema:
@@ -1151,6 +1151,42 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ProductionNotFound'
+  /lots:
+    get:
+      tags: [stock]
+      operationId: listLots
+      summary: Lots with stock left, the one that expires first first
+      description: |
+        Requires `stock:read`. Only items with lots have them. Exits take the lot that expires
+        first (FEFO); stock without lot (from adjustments, or from before the item had lots)
+        leaves after its lots.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: item
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: expiringBy
+          in: query
+          description: Only lots that expire on or before this date (expired ones included).
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of lots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LotPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /supplier-payments:
     get:
       tags: [payments]
@@ -1676,7 +1712,7 @@ components:
     Item:
       type: object
       additionalProperties: false
-      required: [id, name, kind, category, stockUnit, dimension, minimumStock, yieldPercent, active, createdBy, createdAt]
+      required: [id, name, kind, category, stockUnit, dimension, minimumStock, yieldPercent, tracksLots, active, createdBy, createdAt]
       properties:
         id:
           type: string
@@ -1711,6 +1747,9 @@ components:
           pattern: '^\d{1,3}(\.\d{1,2})?$'
           description: Current yield, 100 without any measurement.
           examples: ['91']
+        tracksLots:
+          type: boolean
+          description: Its stock is kept in lots with an expiry date; exits take the lot that expires first.
         active:
           type: boolean
         createdBy:
@@ -1741,6 +1780,10 @@ components:
           $ref: '#/components/schemas/QuantityValue'
         gramsPerUnit:
           $ref: '#/components/schemas/GramsPerUnit'
+        tracksLots:
+          type: boolean
+          default: false
+          description: Keep its stock in lots with an expiry date (perishables).
     ItemPatch:
       type: object
       additionalProperties: false
@@ -1758,6 +1801,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/GramsPerUnit'
             - type: 'null'
+        tracksLots:
+          type: boolean
+          description: |
+            Can be turned on at any time (the stock it already has stays without lot); once on, it
+            cannot be turned off.
         active:
           type: boolean
     ItemPage:
@@ -2102,6 +2150,12 @@ components:
           description: Price of one `unit` without VAT, as on the invoice.
         vatRate:
           $ref: '#/components/schemas/VatRate'
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        expiryDate:
+          type: string
+          format: date
+          description: Required for an item with lots, and only for it.
     PurchaseLine:
       type: object
       additionalProperties: false
@@ -2146,6 +2200,11 @@ components:
           allOf:
             - $ref: '#/components/schemas/Money'
           description: Cost of one stock unit with VAT (total / stockQuantity).
+        lotCode:
+          type: [string, 'null']
+        expiryDate:
+          type: [string, 'null']
+          format: date
     Purchase:
       type: object
       additionalProperties: false
@@ -2456,6 +2515,12 @@ components:
           $ref: '#/components/schemas/UnitCodeValue'
         note:
           $ref: '#/components/schemas/Note'
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        expiryDate:
+          type: string
+          format: date
+          description: Required when the PREPARED item has lots, and only then.
         consumptions:
           type: array
           minItems: 1
@@ -2689,6 +2754,63 @@ components:
           type: string
           format: date
           description: The nearest due date of what is still owed.
+    LotCode:
+      type: string
+      minLength: 1
+      maxLength: 40
+      description: The code printed by the maker or given in the kitchen; optional.
+    Lot:
+      type: object
+      additionalProperties: false
+      required: [id, item, stockUnit, expiryDate, receivedOn, received, quantity, source]
+      properties:
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        stockUnit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        code:
+          type: [string, 'null']
+        expiryDate:
+          type: string
+          format: date
+        receivedOn:
+          type: string
+          format: date
+        received:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: What entered, in the stock unit.
+        quantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: What is left, in the stock unit.
+        source:
+          type: object
+          additionalProperties: false
+          required: [type, id, number]
+          properties:
+            type:
+              type: string
+              enum: [PURCHASE, PRODUCTION]
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+    LotPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lot'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
     Problem:
       type: object
       description: Problem Details (RFC 9457) with a stable `code` and optional field errors.
@@ -2707,7 +2829,7 @@ components:
           type: string
         code:
           type: string
-          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, PURCHASE_NOT_FOUND, INVALID_PURCHASE_STATE, INSUFFICIENT_STOCK, PRODUCTION_NOT_FOUND, SUPPLIER_PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, PURCHASE_HAS_PAYMENTS, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
+          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, PURCHASE_NOT_FOUND, INVALID_PURCHASE_STATE, INSUFFICIENT_STOCK, PRODUCTION_NOT_FOUND, SUPPLIER_PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, PURCHASE_HAS_PAYMENTS, LOT_ALREADY_USED, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
         errors:
           type: array
           items:

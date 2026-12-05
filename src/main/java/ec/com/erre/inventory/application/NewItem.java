@@ -9,6 +9,7 @@ import java.util.UUID;
  *
  * @param stockUnit code of the unit the stock is counted in; must be active
  * @param gramsPerUnit optional; only for a stock unit counted in units
+ * @param tracksLots keep its stock in lots with an expiry date
  */
 public record NewItem(
         String name,
@@ -16,4 +17,17 @@ public record NewItem(
         UUID categoryId,
         String stockUnit,
         BigDecimal minimumStock,
-        BigDecimal gramsPerUnit) {}
+        BigDecimal gramsPerUnit,
+        boolean tracksLots) {
+
+    /** Without lots. */
+    public NewItem(
+            String name,
+            ItemKind kind,
+            UUID categoryId,
+            String stockUnit,
+            BigDecimal minimumStock,
+            BigDecimal gramsPerUnit) {
+        this(name, kind, categoryId, stockUnit, minimumStock, gramsPerUnit, false);
+    }
+}
