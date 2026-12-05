@@ -8,7 +8,9 @@ import ec.com.erre.inventory.infrastructure.security.Permissions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,9 +36,13 @@ public class PurchaseController {
     private static final String CAN_VOID = "hasAuthority('" + Permissions.PURCHASES_VOID + "')";
 
     private final PurchaseService purchases;
+    private final Clock clock;
+    private final ZoneId zone;
 
-    public PurchaseController(PurchaseService purchases) {
+    public PurchaseController(PurchaseService purchases, Clock clock, ZoneId zone) {
         this.purchases = purchases;
+        this.clock = clock;
+        this.zone = zone;
     }
 
     @GetMapping
@@ -52,8 +58,12 @@ public class PurchaseController {
             @RequestParam(name = "status", required = false) PurchaseStatus status,
             @RequestParam(name = "supplier", required = false) UUID supplier,
             @RequestParam(name = "from", required = false) LocalDate from,
-            @RequestParam(name = "to", required = false) LocalDate to) {
-        var search = new PurchaseSearch(status, supplier, from, to, page, size);
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "payable", required = false) Boolean payable,
+            @RequestParam(name = "overdue", required = false) Boolean overdue) {
+        var today = LocalDate.now(clock.withZone(zone));
+        var search =
+                new PurchaseSearch(status, supplier, from, to, payable, overdue, today, page, size);
         return PageResponse.of(purchases.list(search), PurchaseSummaryResponse::from);
     }
 

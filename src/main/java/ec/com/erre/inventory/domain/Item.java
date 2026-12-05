@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param minimumStock below this, the stock is low; in the stock unit, up to 3 decimals
  * @param gramsPerUnit only for items counted in units: what one weighs (an egg: 60 g); else null
  * @param yieldPercent usable part of what is bought (peeled onion: 91); 100 without measurements
+ * @param tracksLots its stock is kept in lots with an expiry date (FEFO)
  * @param audit who created and changed it; null for an item that has not been stored yet
  */
 public record Item(
@@ -25,6 +26,7 @@ public record Item(
         BigDecimal minimumStock,
         BigDecimal gramsPerUnit,
         BigDecimal yieldPercent,
+        boolean tracksLots,
         boolean active,
         Audit audit) {
 
@@ -91,6 +93,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 FULL_YIELD,
+                false,
                 true,
                 null);
     }
@@ -106,6 +109,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 active,
                 audit);
     }
@@ -121,6 +125,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 active,
                 audit);
     }
@@ -136,6 +141,7 @@ public record Item(
                 newMinimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 active,
                 audit);
     }
@@ -152,6 +158,7 @@ public record Item(
                 minimumStock,
                 newGramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 active,
                 audit);
     }
@@ -171,6 +178,31 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 measured.yieldPercent(),
+                tracksLots,
+                active,
+                audit);
+    }
+
+    /**
+     * Keeps its stock in lots from now on; the stock it already has stays without lot.
+     *
+     * @throws IllegalStateException to turn it off: lots cannot be dropped
+     */
+    public Item withTracksLots(boolean newTracksLots) {
+        if (tracksLots && !newTracksLots) {
+            throw new IllegalStateException("An item with lots keeps them");
+        }
+        return new Item(
+                id,
+                name,
+                kind,
+                category,
+                stockUnit,
+                dimension,
+                minimumStock,
+                gramsPerUnit,
+                yieldPercent,
+                newTracksLots,
                 active,
                 audit);
     }
@@ -186,6 +218,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                tracksLots,
                 newActive,
                 audit);
     }

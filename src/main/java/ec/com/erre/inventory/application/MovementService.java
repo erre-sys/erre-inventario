@@ -4,6 +4,7 @@ import ec.com.erre.inventory.application.InvalidFieldException.Reason;
 import ec.com.erre.inventory.domain.Item;
 import ec.com.erre.inventory.domain.ItemKind;
 import ec.com.erre.inventory.domain.ItemRef;
+import ec.com.erre.inventory.domain.LotInfo;
 import ec.com.erre.inventory.domain.Movement;
 import ec.com.erre.inventory.domain.Movement.DocumentRef;
 import ec.com.erre.inventory.domain.Movement.DocumentType;
@@ -48,24 +49,29 @@ public class MovementService {
     static final String QUANTITY = "quantity";
     static final String NOTE = "note";
     static final String COUNTED = "countedQuantity";
+    static final String EXPIRY = "expiryDate";
+    static final String LOT_CODE = "lotCode";
 
     private final ItemRepository items;
     private final UnitRepository units;
     private final StockRepository stocks;
     private final MovementRepository movements;
     private final ProductionRepository productions;
+    private final LotService lots;
 
     public MovementService(
             ItemRepository items,
             UnitRepository units,
             StockRepository stocks,
             MovementRepository movements,
-            ProductionRepository productions) {
+            ProductionRepository productions,
+            LotService lots) {
         this.items = items;
         this.units = units;
         this.stocks = stocks;
         this.movements = movements;
         this.productions = productions;
+        this.lots = lots;
     }
 
     /** Takes stock out at the average cost. */
@@ -81,6 +87,7 @@ public class MovementService {
         var before = stocks.lock(itemId);
         var after = before.exit(amount, item.name(), item.stockUnit());
         stocks.save(after);
+        lots.release(item, amount);
         return movements.add(
                 Movement.of(
                         ItemRef.of(item),
@@ -115,6 +122,9 @@ public class MovementService {
                                 difference, before.averageCost(), before.averageCostWithVat())
                         : before.exit(difference.negate(), item.name(), item.stockUnit());
         stocks.save(after);
+        if (difference.signum() < 0) {
+            lots.release(item, difference.negate());
+        }
         return movements.add(
                 Movement.of(
                         ItemRef.of(item),
@@ -149,6 +159,7 @@ public class MovementService {
             throw new InvalidFieldException(ITEM, Reason.NOT_APPLICABLE);
         }
         var amount = inStockUnit(produced, data.quantity(), data.unit(), UNIT, QUANTITY);
+        var lot = lot(produced, data);
         var used = new ArrayList<Used>();
         for (int index = 0; index < data.consumptions().size(); index++) {
             var line = data.consumptions().get(index);
@@ -177,6 +188,7 @@ public class MovementService {
             var before = stock.get(line.item().id());
             var after = before.exit(line.amount(), line.item().name(), line.item().stockUnit());
             stock.put(line.item().id(), after);
+            lots.release(line.item(), line.amount());
             exits.add(new StockChange(before, after));
             consumptions.add(
                     new Consumption(
@@ -215,6 +227,9 @@ public class MovementService {
         var before = stock.get(produced.id());
         var after = before.enter(amount, production.unitCost(), production.unitCostWithVat());
         stock.put(produced.id(), after);
+        if (lot != null) {
+            lots.receive(produced, amount, lot, document);
+        }
         movements.add(
                 Movement.of(
                         production.item(),
@@ -227,6 +242,24 @@ public class MovementService {
                         production.note()));
         stock.values().forEach(stocks::save);
         return production;
+    }
+
+    /** The lot of the batch: required (its expiry) for an item with lots, and only for it. */
+    private static LotInfo lot(Item produced, NewProduction data) {
+        var code = optional(data.lotCode());
+        if (!produced.tracksLots()) {
+            if (data.expiryDate() != null) {
+                throw new InvalidFieldException(EXPIRY, Reason.NOT_APPLICABLE);
+            }
+            if (code != null) {
+                throw new InvalidFieldException(LOT_CODE, Reason.NOT_APPLICABLE);
+            }
+            return null;
+        }
+        if (data.expiryDate() == null) {
+            throw new InvalidFieldException(EXPIRY, Reason.REQUIRED);
+        }
+        return new LotInfo(code, data.expiryDate());
     }
 
     /** The stock of an item before and after a movement. */

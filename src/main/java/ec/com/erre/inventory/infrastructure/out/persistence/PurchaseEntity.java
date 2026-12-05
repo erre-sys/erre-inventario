@@ -19,6 +19,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -69,6 +70,13 @@ class PurchaseEntity {
     @Column(length = 500)
     private String notes;
 
+    /** Kept with every save, so lists can filter by what is still owed. */
+    @Column(nullable = false, precision = 14, scale = 2)
+    private BigDecimal total;
+
+    @Column(nullable = false, precision = 14, scale = 2)
+    private BigDecimal paid;
+
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "purchase_line", joinColumns = @JoinColumn(name = "purchase_id"))
     @OrderBy("line")
@@ -117,6 +125,8 @@ class PurchaseEntity {
         setInvoiceNumber(purchase.invoiceNumber());
         setStatus(purchase.status());
         setNotes(purchase.notes());
+        setTotal(purchase.total());
+        setPaid(purchase.paid());
         lines.clear();
         purchase.lines()
                 .forEach(line ->
@@ -142,6 +152,7 @@ class PurchaseEntity {
                 status,
                 notes,
                 lines.stream().map(PurchaseLineEmbeddable::toDomain).toList(),
+                paid,
                 confirmedBy == null ? null : new Stamp(confirmedBy, confirmedAt),
                 voidedBy == null ? null : new VoidStamp(voidedBy, voidedAt, voidReason),
                 new Audit(createdBy, createdAt, updatedBy, updatedAt));

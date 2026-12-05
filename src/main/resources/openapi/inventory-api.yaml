@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.4.0
+  version: 0.7.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -43,6 +43,10 @@ tags:
       the weighted average costs; voiding a confirmed one takes that stock back out.
   - name: stock
     description: Stock and costs per item, the kardex, and the exits and adjustments by hand.
+  - name: payments
+    description: |
+      What is owed to the suppliers and the payments made to them. A record only: no money moves
+      through erre.
   - name: productions
     description: Batches of PREPARED items made from other items.
 paths:
@@ -734,6 +738,16 @@ paths:
           schema:
             type: string
             format: date
+        - name: payable
+          in: query
+          description: Only confirmed purchases still owed (true) or fully paid (false).
+          schema:
+            type: boolean
+        - name: overdue
+          in: query
+          description: Only purchases still owed whose due date has passed.
+          schema:
+            type: boolean
       responses:
         '200':
           description: One page of purchases, by date and number, newest first
@@ -879,7 +893,8 @@ paths:
       description: |
         Requires `purchases:void`. A draft is simply voided. A confirmed purchase takes its stock
         back out at the cost it entered; if part of it was already used, the response is a 409
-        `INSUFFICIENT_STOCK` and nothing changes. A voided purchase stays in the list.
+        `INSUFFICIENT_STOCK` and nothing changes. A purchase with active payments cannot be voided
+        (409 `PURCHASE_HAS_PAYMENTS`): void its payments first. A voided purchase stays in the list.
       requestBody:
         required: true
         content:
@@ -902,7 +917,7 @@ paths:
         '404':
           $ref: '#/components/responses/PurchaseNotFound'
         '409':
-          description: Already voided (`INVALID_PURCHASE_STATE`) or not enough stock to take back (`INSUFFICIENT_STOCK`)
+          description: Already voided (`INVALID_PURCHASE_STATE`), with active payments (`PURCHASE_HAS_PAYMENTS`), not enough stock to take back (`INSUFFICIENT_STOCK`) or a lot of it already used (`LOT_ALREADY_USED`)
           content:
             application/problem+json:
               schema:
@@ -1136,6 +1151,215 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ProductionNotFound'
+  /lots:
+    get:
+      tags: [stock]
+      operationId: listLots
+      summary: Lots with stock left, the one that expires first first
+      description: |
+        Requires `stock:read`. Only items with lots have them. Exits take the lot that expires
+        first (FEFO); stock without lot (from adjustments, or from before the item had lots)
+        leaves after its lots.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: item
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: expiringBy
+          in: query
+          description: Only lots that expire on or before this date (expired ones included).
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of lots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LotPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /alerts:
+    get:
+      tags: [stock]
+      operationId: listAlerts
+      summary: The alerts of the bell, from the most urgent
+      description: |
+        Requires `stock:read`. Lots expired with stock, purchases overdue, items below their
+        minimum, lots that expire and purchases due within the next days (7 by default). The
+        alerts about purchases are only for who has `payments:read`. Only alerts with something
+        to look at are listed; title and detail are in Spanish, ready to show.
+      responses:
+        '200':
+          description: The alerts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /supplier-payments:
+    get:
+      tags: [payments]
+      operationId: listSupplierPayments
+      summary: List payments to suppliers, newest first
+      description: "Requires `payments:read`."
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: supplier
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PaymentStatus'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of payments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [payments]
+      operationId: registerSupplierPayment
+      summary: Register a payment to a supplier
+      description: |
+        Requires `payments:create`. A payment pays one or more confirmed purchases of the same
+        supplier, partly or whole: each allocation cannot be more than what is still owed of its
+        purchase. The amount of the payment is the sum of its allocations. It is a record of the
+        payment, not a payment gateway.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierPaymentInput'
+            example:
+              supplierId: 3f1c2a9e-1b2c-4d5e-8f90-1a2b3c4d5e6f
+              date: '2026-12-05'
+              method: TRANSFER
+              reference: 'Transferencia 000123'
+              allocations:
+                - purchaseId: 0b6f8c3e-4a51-4d1b-9a0e-6f2d3c1b7a10
+                  amount: '5.00'
+      responses:
+        '201':
+          description: Payment registered
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPayment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /supplier-payments/{id}:
+    get:
+      tags: [payments]
+      operationId: getSupplierPayment
+      summary: Get one payment
+      description: "Requires `payments:read`."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPayment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SupplierPaymentNotFound'
+  /supplier-payments/{id}/void:
+    post:
+      tags: [payments]
+      operationId: voidSupplierPayment
+      summary: Void a payment
+      description: |
+        Requires `payments:void`. What it paid is owed again. A voided payment stays in the list.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidInput'
+      responses:
+        '200':
+          description: Payment voided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPayment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/SupplierPaymentNotFound'
+        '409':
+          $ref: '#/components/responses/PaymentAlreadyVoided'
+  /payables:
+    get:
+      tags: [payments]
+      operationId: listPayables
+      summary: What is owed to each supplier
+      description: |
+        Requires `payments:read`. One entry per supplier with confirmed purchases still owed, by
+        the nearest due date first. Overdue: due before today, in the time zone of the business.
+      responses:
+        '200':
+          description: The suppliers owed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayableList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -1304,6 +1528,18 @@ components:
             code: INSUFFICIENT_STOCK
     ProductionNotFound:
       description: No production with that id (code `PRODUCTION_NOT_FOUND`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SupplierPaymentNotFound:
+      description: No payment with that id (code `SUPPLIER_PAYMENT_NOT_FOUND`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PaymentAlreadyVoided:
+      description: The payment was already voided (code `PAYMENT_ALREADY_VOIDED`)
       content:
         application/problem+json:
           schema:
@@ -1497,7 +1733,7 @@ components:
     Item:
       type: object
       additionalProperties: false
-      required: [id, name, kind, category, stockUnit, dimension, minimumStock, yieldPercent, active, createdBy, createdAt]
+      required: [id, name, kind, category, stockUnit, dimension, minimumStock, yieldPercent, tracksLots, active, createdBy, createdAt]
       properties:
         id:
           type: string
@@ -1532,6 +1768,9 @@ components:
           pattern: '^\d{1,3}(\.\d{1,2})?$'
           description: Current yield, 100 without any measurement.
           examples: ['91']
+        tracksLots:
+          type: boolean
+          description: Its stock is kept in lots with an expiry date; exits take the lot that expires first.
         active:
           type: boolean
         createdBy:
@@ -1562,6 +1801,10 @@ components:
           $ref: '#/components/schemas/QuantityValue'
         gramsPerUnit:
           $ref: '#/components/schemas/GramsPerUnit'
+        tracksLots:
+          type: boolean
+          default: false
+          description: Keep its stock in lots with an expiry date (perishables).
     ItemPatch:
       type: object
       additionalProperties: false
@@ -1579,6 +1822,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/GramsPerUnit'
             - type: 'null'
+        tracksLots:
+          type: boolean
+          description: |
+            Can be turned on at any time (the stock it already has stays without lot); once on, it
+            cannot be turned off.
         active:
           type: boolean
     ItemPage:
@@ -1923,6 +2171,12 @@ components:
           description: Price of one `unit` without VAT, as on the invoice.
         vatRate:
           $ref: '#/components/schemas/VatRate'
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        expiryDate:
+          type: string
+          format: date
+          description: Required for an item with lots, and only for it.
     PurchaseLine:
       type: object
       additionalProperties: false
@@ -1967,10 +2221,15 @@ components:
           allOf:
             - $ref: '#/components/schemas/Money'
           description: Cost of one stock unit with VAT (total / stockQuantity).
+        lotCode:
+          type: [string, 'null']
+        expiryDate:
+          type: [string, 'null']
+          format: date
     Purchase:
       type: object
       additionalProperties: false
-      required: [id, number, supplier, date, dueDate, status, items, net, vat, total, createdBy, createdAt]
+      required: [id, number, supplier, date, dueDate, status, items, net, vat, total, paid, balance, createdBy, createdAt]
       properties:
         id:
           type: string
@@ -2013,6 +2272,18 @@ components:
           $ref: '#/components/schemas/Money'
         total:
           $ref: '#/components/schemas/Money'
+        paid:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Paid by the active payments. 0 for drafts and voided purchases.
+        balance:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Still owed (total − paid). 0 for drafts and voided purchases.
+        paymentStatus:
+          oneOf:
+            - $ref: '#/components/schemas/PurchasePaymentStatus'
+            - type: 'null'
         confirmedBy:
           type: [string, 'null']
         confirmedAt:
@@ -2038,7 +2309,7 @@ components:
     PurchaseSummary:
       type: object
       additionalProperties: false
-      required: [id, number, supplier, date, dueDate, status, lines, total]
+      required: [id, number, supplier, date, dueDate, status, lines, total, balance]
       properties:
         id:
           type: string
@@ -2069,6 +2340,14 @@ components:
           type: integer
         total:
           $ref: '#/components/schemas/Money'
+        balance:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Still owed. 0 for drafts and voided purchases.
+        paymentStatus:
+          oneOf:
+            - $ref: '#/components/schemas/PurchasePaymentStatus'
+            - type: 'null'
     PurchasePage:
       type: object
       additionalProperties: false
@@ -2257,6 +2536,12 @@ components:
           $ref: '#/components/schemas/UnitCodeValue'
         note:
           $ref: '#/components/schemas/Note'
+        lotCode:
+          $ref: '#/components/schemas/LotCode'
+        expiryDate:
+          type: string
+          format: date
+          description: Required when the PREPARED item has lots, and only then.
         consumptions:
           type: array
           minItems: 1
@@ -2336,6 +2621,242 @@ components:
             $ref: '#/components/schemas/Production'
         page:
           $ref: '#/components/schemas/PageMetadata'
+    PaymentMethod:
+      type: string
+      enum: [CASH, TRANSFER, CHECK, CARD]
+      description: How the supplier was paid. Only a record; no money moves through erre.
+    PaymentStatus:
+      type: string
+      enum: [ACTIVE, VOIDED]
+    PurchasePaymentStatus:
+      type: string
+      enum: [UNPAID, PARTIAL, PAID]
+      description: Of a confirmed purchase. Drafts and voided purchases have none.
+    SupplierPaymentInput:
+      type: object
+      additionalProperties: false
+      required: [supplierId, date, method, allocations]
+      properties:
+        supplierId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Number of the transfer, of the check or of the voucher.
+        notes:
+          $ref: '#/components/schemas/Notes'
+        allocations:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [purchaseId, amount]
+            properties:
+              purchaseId:
+                type: string
+                format: uuid
+              amount:
+                allOf:
+                  - $ref: '#/components/schemas/Money'
+                pattern: '^\d{1,10}(\.\d{1,2})?$'
+                description: Greater than zero, in cents, up to what is still owed of the purchase.
+    SupplierPayment:
+      type: object
+      additionalProperties: false
+      required: [id, number, supplier, date, method, amount, status, allocations, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        supplier:
+          type: object
+          additionalProperties: false
+          required: [id, legalName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            legalName:
+              $ref: '#/components/schemas/LegalName'
+        date:
+          type: string
+          format: date
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        reference:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        allocations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [purchaseId, purchaseNumber, amount]
+            properties:
+              purchaseId:
+                type: string
+                format: uuid
+              purchaseNumber:
+                type: integer
+              invoiceNumber:
+                type: [string, 'null']
+              amount:
+                $ref: '#/components/schemas/Money'
+        voidedBy:
+          type: [string, 'null']
+        voidedAt:
+          type: [string, 'null']
+          format: date-time
+        voidReason:
+          type: [string, 'null']
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    SupplierPaymentPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierPayment'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    PayableList:
+      type: array
+      items:
+        $ref: '#/components/schemas/Payable'
+    Payable:
+      type: object
+      additionalProperties: false
+      required: [supplier, purchases, balance, overdue, nextDueDate]
+      properties:
+        supplier:
+          type: object
+          additionalProperties: false
+          required: [id, legalName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            legalName:
+              $ref: '#/components/schemas/LegalName'
+        purchases:
+          type: integer
+          description: Confirmed purchases still owed.
+        balance:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: Everything still owed.
+        overdue:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: What is still owed of the purchases already due.
+        nextDueDate:
+          type: string
+          format: date
+          description: The nearest due date of what is still owed.
+    LotCode:
+      type: string
+      minLength: 1
+      maxLength: 40
+      description: The code printed by the maker or given in the kitchen; optional.
+    Lot:
+      type: object
+      additionalProperties: false
+      required: [id, item, stockUnit, expiryDate, receivedOn, received, quantity, source]
+      properties:
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: '#/components/schemas/ItemRef'
+        stockUnit:
+          $ref: '#/components/schemas/UnitCodeValue'
+        code:
+          type: [string, 'null']
+        expiryDate:
+          type: string
+          format: date
+        receivedOn:
+          type: string
+          format: date
+        received:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: What entered, in the stock unit.
+        quantity:
+          allOf:
+            - $ref: '#/components/schemas/QuantityValue'
+          description: What is left, in the stock unit.
+        source:
+          type: object
+          additionalProperties: false
+          required: [type, id, number]
+          properties:
+            type:
+              type: string
+              enum: [PURCHASE, PRODUCTION]
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+    LotPage:
+      type: object
+      additionalProperties: false
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lot'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    AlertList:
+      type: array
+      items:
+        $ref: '#/components/schemas/Alert'
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [kind, severity, count, title, detail]
+      properties:
+        kind:
+          type: string
+          enum: [LOT_EXPIRED, PURCHASE_OVERDUE, LOW_STOCK, LOT_EXPIRING, PURCHASE_DUE]
+        severity:
+          type: string
+          enum: [DANGER, WARNING]
+          description: DANGER already happened; WARNING is about to, or below the minimum.
+        count:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+          examples: ['Stock bajo']
+        detail:
+          type: string
+          examples: ['2 insumos bajo su mínimo: Harina, Huevo.']
     Problem:
       type: object
       description: Problem Details (RFC 9457) with a stable `code` and optional field errors.
@@ -2354,7 +2875,7 @@ components:
           type: string
         code:
           type: string
-          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, PURCHASE_NOT_FOUND, INVALID_PURCHASE_STATE, INSUFFICIENT_STOCK, PRODUCTION_NOT_FOUND, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
+          enum: [VALIDATION_FAILED, UNIT_NOT_FOUND, UNIT_ALREADY_EXISTS, INVALID_CONVERSION, ITEM_NOT_FOUND, ITEM_ALREADY_EXISTS, CATEGORY_NOT_FOUND, CATEGORY_ALREADY_EXISTS, SUPPLIER_NOT_FOUND, SUPPLIER_ALREADY_EXISTS, PURCHASE_NOT_FOUND, INVALID_PURCHASE_STATE, INSUFFICIENT_STOCK, PRODUCTION_NOT_FOUND, SUPPLIER_PAYMENT_NOT_FOUND, PAYMENT_ALREADY_VOIDED, PURCHASE_HAS_PAYMENTS, LOT_ALREADY_USED, UNAUTHORIZED, FORBIDDEN, UNSUPPORTED_MEDIA_TYPE]
         errors:
           type: array
           items:
