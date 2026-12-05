@@ -15,6 +15,8 @@ public record NewPurchase(
      * @param unit code of any unit of the dimension of the item
      * @param bonusQuantity null means 0
      * @param unitPrice without VAT, per {@code unit}
+     * @param lotCode optional; only for an item with lots
+     * @param expiryDate required for an item with lots, and only for it
      */
     public record Line(
             UUID itemId,
@@ -22,7 +24,21 @@ public record NewPurchase(
             BigDecimal quantity,
             BigDecimal bonusQuantity,
             BigDecimal unitPrice,
-            BigDecimal vatRate) {}
+            BigDecimal vatRate,
+            String lotCode,
+            LocalDate expiryDate) {
+
+        /** A line without lot. */
+        public Line(
+                UUID itemId,
+                String unit,
+                BigDecimal quantity,
+                BigDecimal bonusQuantity,
+                BigDecimal unitPrice,
+                BigDecimal vatRate) {
+            this(itemId, unit, quantity, bonusQuantity, unitPrice, vatRate, null, null);
+        }
+    }
 
     public NewPurchase {
         lines = lines == null ? List.of() : List.copyOf(lines);

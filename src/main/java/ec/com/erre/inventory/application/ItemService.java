@@ -70,13 +70,14 @@ public class ItemService {
         checkGramsPerUnit(unit.dimension(), newItem.gramsPerUnit());
         return items.save(
                 Item.create(
-                        UUID.randomUUID(),
-                        name,
-                        newItem.kind(),
-                        category,
-                        unit,
-                        newItem.minimumStock(),
-                        newItem.gramsPerUnit()));
+                                UUID.randomUUID(),
+                                name,
+                                newItem.kind(),
+                                category,
+                                unit,
+                                newItem.minimumStock(),
+                                newItem.gramsPerUnit())
+                        .withTracksLots(newItem.tracksLots()));
     }
 
     /** Applies a merge patch. A new category must be active; the kind and the unit never change. */
@@ -102,6 +103,12 @@ public class ItemService {
         var grams = changes.gramsPerUnit().applyTo(item.gramsPerUnit());
         checkGramsPerUnit(item.dimension(), grams);
         item = item.withGramsPerUnit(grams);
+        if (changes.tracksLots() != null) {
+            if (item.tracksLots() && !changes.tracksLots()) {
+                throw new InvalidFieldException("tracksLots", Reason.NOT_APPLICABLE);
+            }
+            item = item.withTracksLots(changes.tracksLots());
+        }
         if (changes.active() != null) {
             item = item.withActive(changes.active());
         }

@@ -137,4 +137,61 @@ class PurchaseTest {
                                 d("1")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // --- What is paid ----------------------------------------------------------------------------
+
+    @Test
+    void aConfirmedPurchaseOwesItsTotalUntilItIsPaid() {
+        var confirmed = draft().confirm("eromero", Instant.EPOCH);
+
+        assertThat(confirmed.balance()).isEqualByComparingTo("8.21");
+        assertThat(confirmed.paymentState()).isEqualTo(Purchase.PaymentState.UNPAID);
+
+        var part = confirmed.pay(d("3.00"));
+        assertThat(part.paid()).isEqualByComparingTo("3.00");
+        assertThat(part.balance()).isEqualByComparingTo("5.21");
+        assertThat(part.paymentState()).isEqualTo(Purchase.PaymentState.PARTIAL);
+
+        var whole = part.pay(d("5.21"));
+        assertThat(whole.balance()).isEqualByComparingTo("0");
+        assertThat(whole.paymentState()).isEqualTo(Purchase.PaymentState.PAID);
+
+        var owedAgain = whole.unpay(d("3.00"));
+        assertThat(owedAgain.balance()).isEqualByComparingTo("3.00");
+        assertThat(owedAgain.paymentState()).isEqualTo(Purchase.PaymentState.PARTIAL);
+    }
+
+    @Test
+    void aDraftOwesNothingAndCannotBePaid() {
+        var purchase = draft();
+
+        assertThat(purchase.balance()).isEqualByComparingTo("0");
+        assertThat(purchase.paymentState()).isNull();
+        assertThatThrownBy(() -> purchase.pay(d("1")))
+                .isInstanceOf(InvalidPurchaseStateException.class);
+    }
+
+    @Test
+    void aPaymentIsPositiveAndWithinTheBalance() {
+        var confirmed = draft().confirm("eromero", Instant.EPOCH);
+
+        assertThatThrownBy(() -> confirmed.pay(d("8.22")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> confirmed.pay(d("0")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> confirmed.unpay(d("0.01")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aPurchaseWithPaymentsCannotBeVoided() {
+        var paid = draft().confirm("eromero", Instant.EPOCH).pay(d("1.00"));
+
+        assertThatThrownBy(() -> paid.voidIt("eromero", Instant.EPOCH, "Error"))
+                .isInstanceOfSatisfying(
+                        PurchaseHasPaymentsException.class,
+                        ex -> assertThat(ex.number()).isEqualTo(paid.number()));
+        assertThat(paid.unpay(d("1.00")).voidIt("eromero", Instant.EPOCH, "Error").status())
+                .isEqualTo(PurchaseStatus.VOIDED);
+    }
 }

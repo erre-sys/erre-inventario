@@ -3,6 +3,9 @@ package ec.com.erre.inventory.infrastructure.security;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_READ;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PAYMENTS_CREATE;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PAYMENTS_READ;
+import static ec.com.erre.inventory.infrastructure.security.Permissions.PAYMENTS_VOID;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.PRODUCTIONS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_CONFIRM;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.PURCHASES_CREATE;
@@ -70,7 +73,10 @@ class KeycloakRealmRoleConverterTest {
                         STOCK_READ,
                         STOCK_OUTPUT,
                         STOCK_ADJUST,
-                        PRODUCTIONS_CREATE);
+                        PRODUCTIONS_CREATE,
+                        PAYMENTS_READ,
+                        PAYMENTS_CREATE,
+                        PAYMENTS_VOID);
     }
 
     @Test
@@ -83,7 +89,8 @@ class KeycloakRealmRoleConverterTest {
                         SUPPLIERS_READ,
                         PURCHASES_READ,
                         STOCK_READ,
-                        STOCK_OUTPUT);
+                        STOCK_OUTPUT,
+                        PAYMENTS_READ);
         assertThat(authorities(tokenWithRoles("VENDEDOR")))
                 .containsExactlyInAnyOrder("ROLE_VENDEDOR", UNITS_READ, ITEMS_READ, STOCK_READ);
     }
@@ -110,7 +117,10 @@ class KeycloakRealmRoleConverterTest {
                         STOCK_READ,
                         STOCK_OUTPUT,
                         STOCK_ADJUST,
-                        PRODUCTIONS_CREATE);
+                        PRODUCTIONS_CREATE,
+                        PAYMENTS_READ,
+                        PAYMENTS_CREATE,
+                        PAYMENTS_VOID);
     }
 
     @Test

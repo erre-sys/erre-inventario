@@ -8,14 +8,19 @@ import ec.com.erre.inventory.domain.InvalidConversionException;
 import ec.com.erre.inventory.domain.InvalidPurchaseStateException;
 import ec.com.erre.inventory.domain.ItemAlreadyExistsException;
 import ec.com.erre.inventory.domain.ItemNotFoundException;
+import ec.com.erre.inventory.domain.LotAlreadyUsedException;
+import ec.com.erre.inventory.domain.PaymentAlreadyVoidedException;
 import ec.com.erre.inventory.domain.ProductionNotFoundException;
+import ec.com.erre.inventory.domain.PurchaseHasPaymentsException;
 import ec.com.erre.inventory.domain.PurchaseNotFoundException;
 import ec.com.erre.inventory.domain.SupplierAlreadyExistsException;
 import ec.com.erre.inventory.domain.SupplierNotFoundException;
+import ec.com.erre.inventory.domain.SupplierPaymentNotFoundException;
 import ec.com.erre.inventory.domain.UnitAlreadyExistsException;
 import ec.com.erre.inventory.domain.UnitNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +59,9 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException;
 class ProblemHandler extends ResponseEntityExceptionHandler {
 
     private static final Locale SPANISH = Locale.of("es");
+
+    /** A date as it reads in Ecuador: 28/11/2026. */
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final MessageSource messages;
 
@@ -129,6 +137,43 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ProductionNotFoundException.class)
     ResponseEntity<Object> productionNotFound(ProductionNotFoundException ex, WebRequest request) {
         return problem(HttpStatus.NOT_FOUND, ErrorCode.PRODUCTION_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(SupplierPaymentNotFoundException.class)
+    ResponseEntity<Object> paymentNotFound(
+            SupplierPaymentNotFoundException ex, WebRequest request) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.SUPPLIER_PAYMENT_NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(PaymentAlreadyVoidedException.class)
+    ResponseEntity<Object> paymentAlreadyVoided(
+            PaymentAlreadyVoidedException ex, WebRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.PAYMENT_ALREADY_VOIDED,
+                request,
+                String.valueOf(ex.number()));
+    }
+
+    @ExceptionHandler(PurchaseHasPaymentsException.class)
+    ResponseEntity<Object> purchaseHasPayments(
+            PurchaseHasPaymentsException ex, WebRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.PURCHASE_HAS_PAYMENTS,
+                request,
+                String.valueOf(ex.number()));
+    }
+
+    /** Voiding a purchase whose lot already started to leave. */
+    @ExceptionHandler(LotAlreadyUsedException.class)
+    ResponseEntity<Object> lotAlreadyUsed(LotAlreadyUsedException ex, WebRequest request) {
+        return problem(
+                HttpStatus.CONFLICT,
+                ErrorCode.LOT_ALREADY_USED,
+                request,
+                ex.itemName(),
+                ex.expiryDate().format(DAY));
     }
 
     @ExceptionHandler(InvalidPurchaseStateException.class)
