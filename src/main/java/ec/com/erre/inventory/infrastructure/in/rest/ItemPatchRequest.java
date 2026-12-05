@@ -32,6 +32,8 @@ class ItemPatchRequest {
 
     private boolean gramsPerUnitPresent;
 
+    private Boolean tracksLots;
+
     private Boolean active;
 
     String getName() {
@@ -72,6 +74,15 @@ class ItemPatchRequest {
         this.gramsPerUnitPresent = true;
     }
 
+    Boolean getTracksLots() {
+        return tracksLots;
+    }
+
+    @JsonSetter(nulls = Nulls.FAIL)
+    void setTracksLots(Boolean tracksLots) {
+        this.tracksLots = tracksLots;
+    }
+
     Boolean getActive() {
         return active;
     }
@@ -86,6 +97,7 @@ class ItemPatchRequest {
                 && categoryId == null
                 && minimumStock == null
                 && !gramsPerUnitPresent
+                && tracksLots == null
                 && active == null;
     }
 
@@ -103,6 +115,7 @@ class ItemPatchRequest {
                 categoryId,
                 minimumStock == null ? null : new BigDecimal(minimumStock),
                 grams,
+                tracksLots,
                 active);
     }
 }

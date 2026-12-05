@@ -12,7 +12,18 @@ public record ItemChanges(
         UUID categoryId,
         BigDecimal minimumStock,
         Change<BigDecimal> gramsPerUnit,
+        Boolean tracksLots,
         Boolean active) {
+
+    /** Without touching the lots. */
+    public ItemChanges(
+            String name,
+            UUID categoryId,
+            BigDecimal minimumStock,
+            Change<BigDecimal> gramsPerUnit,
+            Boolean active) {
+        this(name, categoryId, minimumStock, gramsPerUnit, null, active);
+    }
 
     public ItemChanges {
         if (gramsPerUnit == null) {
@@ -25,6 +36,7 @@ public record ItemChanges(
                 && categoryId == null
                 && minimumStock == null
                 && gramsPerUnit instanceof Change.Keep
+                && tracksLots == null
                 && active == null;
     }
 }

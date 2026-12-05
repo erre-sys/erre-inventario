@@ -1,6 +1,7 @@
 package ec.com.erre.inventory.infrastructure.in.rest;
 
 import ec.com.erre.inventory.application.NewPurchase;
+import ec.com.erre.inventory.domain.LotInfo;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -50,7 +51,11 @@ record PurchaseRequest(
                     String unitPrice,
             @NotNull(message = "{field.required}")
                     @Pattern(regexp = ApiPatterns.VAT_RATE, message = "{vatRate.invalid}")
-                    String vatRate) {
+                    String vatRate,
+            @Size(min = 1, max = LotInfo.CODE_MAX, message = "{lot.code.invalid}")
+                    @Pattern(regexp = ApiPatterns.NOT_BLANK, message = "{lot.code.invalid}")
+                    String lotCode,
+            LocalDate expiryDate) {
 
         NewPurchase.Line toLine() {
             return new NewPurchase.Line(
@@ -59,7 +64,9 @@ record PurchaseRequest(
                     new BigDecimal(quantity),
                     bonusQuantity == null ? BigDecimal.ZERO : new BigDecimal(bonusQuantity),
                     new BigDecimal(unitPrice),
-                    new BigDecimal(vatRate));
+                    new BigDecimal(vatRate),
+                    lotCode,
+                    expiryDate);
         }
     }
 

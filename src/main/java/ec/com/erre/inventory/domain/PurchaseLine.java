@@ -12,6 +12,7 @@ import java.math.BigDecimal;
  * @param unitPrice price of one {@code unit} without VAT
  * @param vatRate VAT percent of the line (15, 0...)
  * @param stockQuantity everything received, in the stock unit
+ * @param lot code and expiry of what was received; only for items with lots, else null
  */
 public record PurchaseLine(
         int line,
@@ -22,9 +23,34 @@ public record PurchaseLine(
         BigDecimal unitPrice,
         BigDecimal vatRate,
         String stockUnit,
-        BigDecimal stockQuantity) {
+        BigDecimal stockQuantity,
+        LotInfo lot) {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
+
+    /** A line without lot. */
+    public PurchaseLine(
+            int line,
+            ItemRef item,
+            String unit,
+            BigDecimal quantity,
+            BigDecimal bonusQuantity,
+            BigDecimal unitPrice,
+            BigDecimal vatRate,
+            String stockUnit,
+            BigDecimal stockQuantity) {
+        this(
+                line,
+                item,
+                unit,
+                quantity,
+                bonusQuantity,
+                unitPrice,
+                vatRate,
+                stockUnit,
+                stockQuantity,
+                null);
+    }
 
     public PurchaseLine {
         if (line < 1 || item == null || unit == null || stockUnit == null) {
