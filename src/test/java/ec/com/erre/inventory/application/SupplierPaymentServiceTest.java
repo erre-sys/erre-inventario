@@ -287,8 +287,22 @@ class SupplierPaymentServiceTest {
         service.register(pay(sanPedro, of(purchase, "1.00")));
         service.voidIt(first.id(), "Duplicado");
 
-        assertThat(service.list(sanPedro.id(), true, null, null, 0, 20).content()).hasSize(1);
-        assertThat(service.list(sanPedro.id(), false, null, null, 0, 20).content()).hasSize(1);
-        assertThat(service.list(other.id(), null, null, null, 0, 20).content()).isEmpty();
+        assertThat(service.list(sanPedro.id(), null, true, null, null, 0, 20).content()).hasSize(1);
+        assertThat(service.list(sanPedro.id(), null, false, null, null, 0, 20).content())
+                .hasSize(1);
+        assertThat(service.list(other.id(), null, null, null, null, 0, 20).content()).isEmpty();
+    }
+
+    @Test
+    void theListFiltersByThePurchaseItPaid() {
+        var first = confirmed(sanPedro, "0.50");
+        var second = confirmed(sanPedro, "0.50");
+        service.register(pay(sanPedro, of(first, "1.00")));
+        service.register(pay(sanPedro, of(second, "1.00")));
+        service.register(pay(sanPedro, of(first, "1.00"), of(second, "1.00")));
+
+        assertThat(service.list(null, first.id(), null, null, null, 0, 20).content())
+                .extracting(payment -> payment.number())
+                .containsExactly(3L, 1L);
     }
 }
