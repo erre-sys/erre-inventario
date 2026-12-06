@@ -122,15 +122,15 @@ class AlertApiTest {
                                         "PURCHASE_DUE")))
                 .andExpect(jsonPath("$[0].severity").value("DANGER"))
                 .andExpect(
-                        jsonPath("$[0].detail").value("1 lote vencido todavía con stock: Leche."))
+                        jsonPath("$[0].detail").value("1 ingreso vencido que todavía hay: Leche."))
                 .andExpect(
                         jsonPath("$[1].detail")
                                 .value("1 compra vencida por $ 5.00: Molinos del Ecuador."))
-                .andExpect(jsonPath("$[2].title").value("Stock bajo"))
-                .andExpect(jsonPath("$[2].detail").value("1 insumo bajo su mínimo: Huevo."))
+                .andExpect(jsonPath("$[2].title").value("Queda poco"))
+                .andExpect(jsonPath("$[2].detail").value("1 ingrediente bajo su mínimo: Huevo."))
                 .andExpect(
                         jsonPath("$[3].detail")
-                                .value("1 lote vence en los próximos 7 días: Leche."))
+                                .value("1 ingreso vence en los próximos 7 días: Leche."))
                 .andExpect(jsonPath("$[4].severity").value("WARNING"))
                 .andExpect(ApiContract.matches("AlertList"));
     }

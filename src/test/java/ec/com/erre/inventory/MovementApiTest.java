@@ -247,8 +247,7 @@ class MovementApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("itemId"))
                 .andExpect(
-                        jsonPath("$.errors[0].message")
-                                .value("Solo se producen insumos elaborados."));
+                        jsonPath("$.errors[0].message").value("Solo se producen preparaciones."));
     }
 
     @Test
