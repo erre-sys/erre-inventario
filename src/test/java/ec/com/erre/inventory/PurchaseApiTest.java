@@ -220,7 +220,10 @@ class PurchaseApiTest {
                         """
                                 .formatted(supplier, focaccia))
                 .andExpect(jsonPath("$.errors[0].field").value("items[0].itemId"))
-                .andExpect(jsonPath("$.errors[0].message", startsWith("Los insumos elaborados")));
+                .andExpect(
+                        jsonPath(
+                                "$.errors[0].message",
+                                startsWith("Las preparaciones no se compran")));
         send(
                         post("/purchases"),
                         """

@@ -148,7 +148,7 @@ class ItemApiTest {
         mvc.perform(get("/items/" + MISSING).with(cashier()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"))
-                .andExpect(jsonPath("$.title").value("Insumo no encontrado"))
+                .andExpect(jsonPath("$.title").value("Ingrediente no encontrado"))
                 .andExpect(ApiContract.matches("Problem"));
     }
 
