@@ -26,7 +26,10 @@ record ItemCreateRequest(
         @Pattern(regexp = ApiPatterns.GRAMS_PER_UNIT, message = "{item.gramsPerUnit.invalid}")
                 @DecimalMin(value = "0", inclusive = false, message = "{item.gramsPerUnit.invalid}")
                 String gramsPerUnit,
-        Boolean tracksLots) {
+        Boolean tracksLots,
+        @Pattern(regexp = ApiPatterns.QUANTITY, message = "{item.portionSize.invalid}")
+                @DecimalMin(value = "0", inclusive = false, message = "{item.portionSize.invalid}")
+                String portionSize) {
 
     NewItem toNewItem() {
         return new NewItem(
@@ -36,6 +39,7 @@ record ItemCreateRequest(
                 stockUnit,
                 new BigDecimal(minimumStock),
                 gramsPerUnit == null ? null : new BigDecimal(gramsPerUnit),
-                Boolean.TRUE.equals(tracksLots));
+                Boolean.TRUE.equals(tracksLots),
+                portionSize == null ? null : new BigDecimal(portionSize));
     }
 }

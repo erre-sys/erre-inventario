@@ -13,6 +13,8 @@ import java.util.UUID;
  * @param minimumStock below this, the stock is low; in the stock unit, up to 3 decimals
  * @param gramsPerUnit only for items counted in units: what one weighs (an egg: 60 g); else null
  * @param yieldPercent usable part of what is bought (peeled onion: 91); 100 without measurements
+ * @param portionSize only for a preparation: what one portion (pax) weighs, in the stock unit; may
+ *     be null
  * @param tracksLots its stock is kept in lots with an expiry date (FEFO)
  * @param audit who created and changed it; null for an item that has not been stored yet
  */
@@ -26,6 +28,7 @@ public record Item(
         BigDecimal minimumStock,
         BigDecimal gramsPerUnit,
         BigDecimal yieldPercent,
+        BigDecimal portionSize,
         boolean tracksLots,
         boolean active,
         Audit audit) {
@@ -66,6 +69,15 @@ public record Item(
                         "Grams per unit must be positive, up to 3 decimal places");
             }
         }
+        if (portionSize != null) {
+            if (kind != ItemKind.PREPARED) {
+                throw new IllegalArgumentException("Only a preparation has portions");
+            }
+            if (portionSize.signum() <= 0 || !Quantities.fits(portionSize)) {
+                throw new IllegalArgumentException(
+                        "A portion must be positive, up to 3 decimal places");
+            }
+        }
         if (yieldPercent == null
                 || yieldPercent.signum() <= 0
                 || yieldPercent.compareTo(FULL_YIELD) > 0
@@ -93,6 +105,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 FULL_YIELD,
+                null,
                 false,
                 true,
                 null);
@@ -109,6 +122,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                portionSize,
                 tracksLots,
                 active,
                 audit);
@@ -125,6 +139,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                portionSize,
                 tracksLots,
                 active,
                 audit);
@@ -141,6 +156,7 @@ public record Item(
                 newMinimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                portionSize,
                 tracksLots,
                 active,
                 audit);
@@ -158,6 +174,25 @@ public record Item(
                 minimumStock,
                 newGramsPerUnit,
                 yieldPercent,
+                portionSize,
+                tracksLots,
+                active,
+                audit);
+    }
+
+    /** Sets or, with null, removes what one portion of a preparation weighs. */
+    public Item withPortionSize(BigDecimal newPortionSize) {
+        return new Item(
+                id,
+                name,
+                kind,
+                category,
+                stockUnit,
+                dimension,
+                minimumStock,
+                gramsPerUnit,
+                yieldPercent,
+                newPortionSize,
                 tracksLots,
                 active,
                 audit);
@@ -178,6 +213,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 measured.yieldPercent(),
+                portionSize,
                 tracksLots,
                 active,
                 audit);
@@ -202,6 +238,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                portionSize,
                 newTracksLots,
                 active,
                 audit);
@@ -218,6 +255,7 @@ public record Item(
                 minimumStock,
                 gramsPerUnit,
                 yieldPercent,
+                portionSize,
                 tracksLots,
                 newActive,
                 audit);

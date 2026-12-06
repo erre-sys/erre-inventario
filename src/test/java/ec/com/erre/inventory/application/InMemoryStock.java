@@ -286,6 +286,7 @@ final class InMemoryStock {
                             production.stockUnit(),
                             production.note(),
                             production.consumptions(),
+                            production.portionSize(),
                             production.audit());
             stored.put(production.id(), numbered);
             return numbered;

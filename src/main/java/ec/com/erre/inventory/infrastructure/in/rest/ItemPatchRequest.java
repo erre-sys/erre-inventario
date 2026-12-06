@@ -32,6 +32,12 @@ class ItemPatchRequest {
 
     private boolean gramsPerUnitPresent;
 
+    @Pattern(regexp = ApiPatterns.QUANTITY, message = "{item.portionSize.invalid}")
+    @DecimalMin(value = "0", inclusive = false, message = "{item.portionSize.invalid}")
+    private String portionSize;
+
+    private boolean portionSizePresent;
+
     private Boolean tracksLots;
 
     private Boolean active;
@@ -74,6 +80,17 @@ class ItemPatchRequest {
         this.gramsPerUnitPresent = true;
     }
 
+    String getPortionSize() {
+        return portionSize;
+    }
+
+    /** Called only when the field is in the body; null means remove it. */
+    @JsonSetter
+    void setPortionSize(String portionSize) {
+        this.portionSize = portionSize;
+        this.portionSizePresent = true;
+    }
+
     Boolean getTracksLots() {
         return tracksLots;
     }
@@ -97,6 +114,7 @@ class ItemPatchRequest {
                 && categoryId == null
                 && minimumStock == null
                 && !gramsPerUnitPresent
+                && !portionSizePresent
                 && tracksLots == null
                 && active == null;
     }
@@ -116,6 +134,15 @@ class ItemPatchRequest {
                 minimumStock == null ? null : new BigDecimal(minimumStock),
                 grams,
                 tracksLots,
-                active);
+                active,
+                change(portionSizePresent, portionSize));
+    }
+
+    /** Absent: keep; null: remove; a value: set it. */
+    private static Change<BigDecimal> change(boolean present, String value) {
+        if (!present) {
+            return Change.keep();
+        }
+        return value == null ? Change.remove() : Change.to(new BigDecimal(value));
     }
 }

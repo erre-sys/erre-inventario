@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.7.1
+  version: 0.8.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -1774,6 +1774,11 @@ components:
           pattern: '^\d{1,3}(\.\d{1,2})?$'
           description: Current yield, 100 without any measurement.
           examples: ['91']
+        portionSize:
+          description: Only for a preparation (PREPARED) what one portion (pax) weighs, in the stock unit.
+          oneOf:
+            - $ref: '#/components/schemas/PortionSize'
+            - type: 'null'
         tracksLots:
           type: boolean
           description: Its stock is kept in lots with an expiry date; exits take the lot that expires first.
@@ -1807,6 +1812,10 @@ components:
           $ref: '#/components/schemas/QuantityValue'
         gramsPerUnit:
           $ref: '#/components/schemas/GramsPerUnit'
+        portionSize:
+          allOf:
+            - $ref: '#/components/schemas/PortionSize'
+          description: Optional, and only for a preparation (PREPARED).
         tracksLots:
           type: boolean
           default: false
@@ -1827,6 +1836,11 @@ components:
           description: '`null` removes it.'
           oneOf:
             - $ref: '#/components/schemas/GramsPerUnit'
+            - type: 'null'
+        portionSize:
+          description: Only for a preparation. `null` removes it.
+          oneOf:
+            - $ref: '#/components/schemas/PortionSize'
             - type: 'null'
         tracksLots:
           type: boolean
@@ -2594,6 +2608,20 @@ components:
           $ref: '#/components/schemas/Money'
         note:
           type: [string, 'null']
+        portionSize:
+          description: What a portion of the preparation weighed when it was produced; null if it had none.
+          oneOf:
+            - $ref: '#/components/schemas/PortionSize'
+            - type: 'null'
+        portions:
+          type: [integer, 'null']
+          minimum: 0
+          description: Whole portions (pax) produced; a portion not complete is not served.
+        leftover:
+          description: What is left after the whole portions, in the stock unit.
+          oneOf:
+            - $ref: '#/components/schemas/QuantityValue'
+            - type: 'null'
         consumptions:
           type: array
           items:
@@ -2781,6 +2809,11 @@ components:
           type: string
           format: date
           description: The nearest due date of what is still owed.
+    PortionSize:
+      allOf:
+        - $ref: '#/components/schemas/QuantityValue'
+      description: What one portion (pax) weighs, in the stock unit; greater than zero.
+      examples: ['200']
     LotCode:
       type: string
       minLength: 1

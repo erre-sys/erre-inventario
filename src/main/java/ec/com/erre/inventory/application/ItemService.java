@@ -5,6 +5,7 @@ import ec.com.erre.inventory.domain.Dimension;
 import ec.com.erre.inventory.domain.Item;
 import ec.com.erre.inventory.domain.ItemAlreadyExistsException;
 import ec.com.erre.inventory.domain.ItemCategory;
+import ec.com.erre.inventory.domain.ItemKind;
 import ec.com.erre.inventory.domain.ItemNotFoundException;
 import ec.com.erre.inventory.domain.Yield;
 import ec.com.erre.inventory.domain.port.ItemCategoryRepository;
@@ -27,6 +28,7 @@ public class ItemService {
     static final String CATEGORY = "categoryId";
     static final String STOCK_UNIT = "stockUnit";
     static final String GRAMS_PER_UNIT = "gramsPerUnit";
+    static final String PORTION_SIZE = "portionSize";
     static final String USABLE_QUANTITY = "usableQuantity";
 
     private final ItemRepository items;
@@ -68,6 +70,7 @@ public class ItemService {
             throw new InvalidFieldException(STOCK_UNIT, Reason.INACTIVE);
         }
         checkGramsPerUnit(unit.dimension(), newItem.gramsPerUnit());
+        checkPortionSize(newItem.kind(), newItem.portionSize());
         return items.save(
                 Item.create(
                                 UUID.randomUUID(),
@@ -77,6 +80,7 @@ public class ItemService {
                                 unit,
                                 newItem.minimumStock(),
                                 newItem.gramsPerUnit())
+                        .withPortionSize(newItem.portionSize())
                         .withTracksLots(newItem.tracksLots()));
     }
 
@@ -103,6 +107,9 @@ public class ItemService {
         var grams = changes.gramsPerUnit().applyTo(item.gramsPerUnit());
         checkGramsPerUnit(item.dimension(), grams);
         item = item.withGramsPerUnit(grams);
+        var portion = changes.portionSize().applyTo(item.portionSize());
+        checkPortionSize(item.kind(), portion);
+        item = item.withPortionSize(portion);
         if (changes.tracksLots() != null) {
             if (item.tracksLots() && !changes.tracksLots()) {
                 throw new InvalidFieldException("tracksLots", Reason.NOT_APPLICABLE);
@@ -158,6 +165,13 @@ public class ItemService {
     private static void checkGramsPerUnit(Dimension dimension, BigDecimal grams) {
         if (grams != null && dimension != Dimension.COUNT) {
             throw new InvalidFieldException(GRAMS_PER_UNIT, Reason.NOT_APPLICABLE);
+        }
+    }
+
+    /** Only a preparation is served in portions. */
+    private static void checkPortionSize(ItemKind kind, BigDecimal portion) {
+        if (portion != null && kind != ItemKind.PREPARED) {
+            throw new InvalidFieldException(PORTION_SIZE, Reason.NOT_APPLICABLE);
         }
     }
 }

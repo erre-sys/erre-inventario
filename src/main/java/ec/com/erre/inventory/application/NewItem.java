@@ -10,6 +10,7 @@ import java.util.UUID;
  * @param stockUnit code of the unit the stock is counted in; must be active
  * @param gramsPerUnit optional; only for a stock unit counted in units
  * @param tracksLots keep its stock in lots with an expiry date
+ * @param portionSize optional; only for a preparation: what one portion weighs, in the stock unit
  */
 public record NewItem(
         String name,
@@ -18,7 +19,20 @@ public record NewItem(
         String stockUnit,
         BigDecimal minimumStock,
         BigDecimal gramsPerUnit,
-        boolean tracksLots) {
+        boolean tracksLots,
+        BigDecimal portionSize) {
+
+    /** Without portions. */
+    public NewItem(
+            String name,
+            ItemKind kind,
+            UUID categoryId,
+            String stockUnit,
+            BigDecimal minimumStock,
+            BigDecimal gramsPerUnit,
+            boolean tracksLots) {
+        this(name, kind, categoryId, stockUnit, minimumStock, gramsPerUnit, tracksLots, null);
+    }
 
     /** Without lots. */
     public NewItem(

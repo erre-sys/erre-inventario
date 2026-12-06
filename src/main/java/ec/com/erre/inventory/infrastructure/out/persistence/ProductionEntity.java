@@ -51,6 +51,10 @@ class ProductionEntity {
     @Column(length = 200, updatable = false)
     private String note;
 
+    /** What a portion of the preparation weighed when it was produced. */
+    @Column(name = "portion_size", precision = 15, scale = 3, updatable = false)
+    private BigDecimal portionSize;
+
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(
             name = "production_consumption",
@@ -76,6 +80,7 @@ class ProductionEntity {
                 item.getStockUnit().getCode(),
                 note,
                 consumptions.stream().map(ConsumptionEmbeddable::toDomain).toList(),
+                portionSize,
                 new Audit(createdBy, createdAt, null, null));
     }
 }
