@@ -193,6 +193,48 @@ class MovementApiTest {
     }
 
     @Test
+    void aBatchOfAPreparationWithPortionsCountsItsPax() throws Exception {
+        mvc.perform(
+                        MockMvcRequestBuilders.patch("/items/" + dough)
+                                .contentType("application/merge-patch+json")
+                                .content("{\"portionSize\": \"300\"}")
+                                .with(csrf())
+                                .with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.portionSize").value("300"))
+                .andExpect(ApiContract.matches("Item"));
+
+        post(
+                        "/productions",
+                        """
+                        {"itemId": "%s", "quantity": "4", "unit": "kg", "consumptions": [
+                          {"itemId": "%s", "quantity": "1", "unit": "kg"}]}
+                        """
+                                .formatted(dough, flour),
+                        admin())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.portionSize").value("300"))
+                .andExpect(jsonPath("$.portions").value(13))
+                .andExpect(jsonPath("$.leftover").value("100"))
+                .andExpect(ApiContract.matches("Production"));
+    }
+
+    @Test
+    void onlyAPreparationHasPortions() throws Exception {
+        mvc.perform(
+                        MockMvcRequestBuilders.patch("/items/" + flour)
+                                .contentType("application/merge-patch+json")
+                                .content("{\"portionSize\": \"300\"}")
+                                .with(csrf())
+                                .with(admin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("portionSize"))
+                .andExpect(
+                        jsonPath("$.errors[0].message")
+                                .value("Solo las preparaciones se sirven en porciones."));
+    }
+
+    @Test
     void onlyPreparedItemsAreProduced() throws Exception {
         post(
                         "/productions",

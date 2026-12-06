@@ -307,4 +307,75 @@ class ItemServiceTest {
         assertThatThrownBy(() -> service.yields(UUID.randomUUID()))
                 .isInstanceOf(ItemNotFoundException.class);
     }
+
+    // --- Portions -----------------------------------------------------------------------------
+
+    private NewItem ragu(String portion) {
+        return new NewItem(
+                "Ragú",
+                ItemKind.PREPARED,
+                VEGETABLES.id(),
+                "g",
+                BigDecimal.ZERO,
+                null,
+                false,
+                portion == null ? null : new BigDecimal(portion));
+    }
+
+    @Test
+    void aPreparationKnowsWhatOnePortionWeighs() {
+        var ragu = service.create(ragu("200"));
+
+        assertThat(ragu.portionSize()).isEqualByComparingTo("200");
+        var changed =
+                service.update(
+                        ragu.id(),
+                        new ItemChanges(
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                Change.to(new BigDecimal("250"))));
+        assertThat(changed.portionSize()).isEqualByComparingTo("250");
+        var removed =
+                service.update(
+                        ragu.id(),
+                        new ItemChanges(null, null, null, null, null, null, Change.remove()));
+        assertThat(removed.portionSize()).isNull();
+    }
+
+    @Test
+    void onlyAPreparationIsServedInPortions() {
+        assertInvalid(
+                () ->
+                        service.create(
+                                new NewItem(
+                                        "Leche",
+                                        ItemKind.PURCHASED,
+                                        DAIRY.id(),
+                                        "g",
+                                        BigDecimal.ZERO,
+                                        null,
+                                        false,
+                                        new BigDecimal("200"))),
+                "portionSize",
+                Reason.NOT_APPLICABLE);
+        var onion = onion();
+        assertInvalid(
+                () ->
+                        service.update(
+                                onion.id(),
+                                new ItemChanges(
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        Change.to(new BigDecimal("100")))),
+                "portionSize",
+                Reason.NOT_APPLICABLE);
+    }
 }

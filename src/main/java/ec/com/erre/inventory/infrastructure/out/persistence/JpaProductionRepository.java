@@ -56,6 +56,7 @@ class JpaProductionRepository implements ProductionRepository {
         entity.setItem(items.getReferenceById(production.item().id()));
         entity.setQuantity(production.quantity());
         entity.setNote(production.note());
+        entity.setPortionSize(production.portionSize());
         var line = 1;
         for (var used : production.consumptions()) {
             entity.getConsumptions()

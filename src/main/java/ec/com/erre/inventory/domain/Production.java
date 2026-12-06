@@ -9,6 +9,7 @@ import java.util.UUID;
  * enters with the sum of those costs. Quantities in the stock unit of each item. Never changed.
  *
  * @param number consecutive number in the business; 0 until it is stored
+ * @param portionSize what a portion of the preparation weighed then; null if it had none
  * @param audit who registered it and when; null until it is stored
  */
 public record Production(
@@ -19,6 +20,7 @@ public record Production(
         String stockUnit,
         String note,
         List<Consumption> consumptions,
+        BigDecimal portionSize,
         Audit audit) {
 
     public static final int MAX_CONSUMPTIONS = 50;
@@ -55,6 +57,24 @@ public record Production(
             throw new IllegalArgumentException("From 1 to " + MAX_CONSUMPTIONS + " consumptions");
         }
         consumptions = List.copyOf(consumptions);
+        if (portionSize != null && portionSize.signum() <= 0) {
+            throw new IllegalArgumentException("A portion must be positive");
+        }
+    }
+
+    /**
+     * Whole portions (pax) produced: a portion not complete is not served. Null when the
+     * preparation had no portion weight.
+     */
+    public Integer portions() {
+        return portionSize == null
+                ? null
+                : quantity.divideToIntegralValue(portionSize).intValueExact();
+    }
+
+    /** What is left after the whole portions, in the stock unit; null without portion weight. */
+    public BigDecimal leftover() {
+        return portionSize == null ? null : quantity.remainder(portionSize);
     }
 
     /** Sum of the consumptions, without VAT. */

@@ -218,6 +218,46 @@ class MovementServiceTest {
     }
 
     @Test
+    void aBatchCountsItsWholePortionsWithThePortionWeightOfItsMoment() {
+        stocked();
+        items.save(dough.withPortionSize(d("300")));
+
+        var production =
+                service.produce(
+                        new NewProduction(
+                                dough.id(),
+                                d("4"),
+                                "kg",
+                                null,
+                                List.of(new NewProduction.Used(flour.id(), d("1"), "kg"))));
+
+        // 4000 g in portions of 300 g: 13 pax and 100 g left
+        assertThat(production.portionSize()).isEqualByComparingTo("300");
+        assertThat(production.portions()).isEqualTo(13);
+        assertThat(production.leftover()).isEqualByComparingTo("100");
+
+        items.save(dough.withPortionSize(d("250")));
+        assertThat(service.production(production.id()).portions()).isEqualTo(13);
+    }
+
+    @Test
+    void aBatchWithoutPortionWeightHasNoPortions() {
+        stocked();
+
+        var production =
+                service.produce(
+                        new NewProduction(
+                                dough.id(),
+                                d("1"),
+                                "kg",
+                                null,
+                                List.of(new NewProduction.Used(flour.id(), d("1"), "kg"))));
+
+        assertThat(production.portions()).isNull();
+        assertThat(production.leftover()).isNull();
+    }
+
+    @Test
     void onlyPreparedItemsAreProducedAndNotFromThemselves() {
         stocked();
 

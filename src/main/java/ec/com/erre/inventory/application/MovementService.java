@@ -208,6 +208,7 @@ public class MovementService {
                                 produced.stockUnit(),
                                 optional(data.note()),
                                 consumptions,
+                                produced.portionSize(),
                                 null));
         var document =
                 new DocumentRef(DocumentType.PRODUCTION, production.id(), production.number());

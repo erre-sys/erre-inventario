@@ -17,6 +17,9 @@ record ProductionResponse(
         String unitCost,
         String unitCostWithVat,
         String note,
+        String portionSize,
+        Integer portions,
+        String leftover,
         List<Used> consumptions,
         String createdBy,
         Instant createdAt) {
@@ -43,6 +46,11 @@ record ProductionResponse(
                 Decimals.money(production.unitCost()),
                 Decimals.money(production.unitCostWithVat()),
                 production.note(),
+                production.portionSize() == null
+                        ? null
+                        : Decimals.compact(production.portionSize()),
+                production.portions(),
+                production.leftover() == null ? null : Decimals.compact(production.leftover()),
                 production.consumptions().stream()
                         .map(used ->
                                 new Used(
