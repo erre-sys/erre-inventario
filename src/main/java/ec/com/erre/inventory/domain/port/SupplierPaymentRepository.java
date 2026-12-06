@@ -11,10 +11,17 @@ public interface SupplierPaymentRepository {
     /**
      * Newest first. Null filters do not filter; the days are included.
      *
+     * @param purchaseId only the payments that paid this purchase
      * @param active true for the active payments, false for the voided ones
      */
     ResultPage<SupplierPayment> search(
-            UUID supplierId, Boolean active, LocalDate from, LocalDate to, int page, int size);
+            UUID supplierId,
+            UUID purchaseId,
+            Boolean active,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size);
 
     Optional<SupplierPayment> findById(UUID id);
 

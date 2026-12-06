@@ -62,12 +62,19 @@ public class SupplierPaymentService {
     }
 
     /**
+     * @param purchaseId only the payments that paid this purchase; null for all
      * @param active true for the active payments, false for the voided ones, null for all
      */
     public ResultPage<SupplierPayment> list(
-            UUID supplierId, Boolean active, LocalDate from, LocalDate to, int page, int size) {
+            UUID supplierId,
+            UUID purchaseId,
+            Boolean active,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size) {
         Searches.checkPage(page, size);
-        return payments.search(supplierId, active, from, to, page, size);
+        return payments.search(supplierId, purchaseId, active, from, to, page, size);
     }
 
     public SupplierPayment get(UUID id) {

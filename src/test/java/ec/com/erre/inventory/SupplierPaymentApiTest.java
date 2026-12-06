@@ -133,6 +133,12 @@ class SupplierPaymentApiTest {
                 .andExpect(ApiContract.matches("PurchasePage"));
         mvc.perform(get("/purchases").param("payable", "false").with(admin()))
                 .andExpect(jsonPath("$.content.length()").value(0));
+        var other = confirmed(TODAY.minusDays(2));
+        send(post("/supplier-payments"), payment(other, "1"));
+        mvc.perform(get("/supplier-payments").param("purchase", purchase).with(cashier()))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].allocations[0].purchaseId").value(purchase))
+                .andExpect(ApiContract.matches("SupplierPaymentPage"));
     }
 
     @Test

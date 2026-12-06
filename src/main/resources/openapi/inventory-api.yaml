@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.7.0
+  version: 0.7.1
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -1219,6 +1219,12 @@ paths:
         - $ref: '#/components/parameters/Size'
         - name: supplier
           in: query
+          schema:
+            type: string
+            format: uuid
+        - name: purchase
+          in: query
+          description: Only the payments that paid this purchase.
           schema:
             type: string
             format: uuid

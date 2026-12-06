@@ -35,12 +35,23 @@ class JpaSupplierPaymentRepository implements SupplierPaymentRepository {
 
     @Override
     public ResultPage<SupplierPayment> search(
-            UUID supplierId, Boolean active, LocalDate from, LocalDate to, int page, int size) {
+            UUID supplierId,
+            UUID purchaseId,
+            Boolean active,
+            LocalDate from,
+            LocalDate to,
+            int page,
+            int size) {
         Specification<SupplierPaymentEntity> spec =
                 (root, query, cb) -> {
                     var predicates = new ArrayList<Predicate>();
                     if (supplierId != null) {
                         predicates.add(cb.equal(root.get("supplier").get("id"), supplierId));
+                    }
+                    if (purchaseId != null) {
+                        // A purchase is paid once per payment: the join adds no duplicates
+                        var allocation = root.join("allocations");
+                        predicates.add(cb.equal(allocation.get("purchase").get("id"), purchaseId));
                     }
                     if (active != null) {
                         predicates.add(

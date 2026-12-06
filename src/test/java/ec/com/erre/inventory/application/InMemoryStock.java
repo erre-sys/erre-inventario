@@ -149,12 +149,25 @@ final class InMemoryStock {
 
         @Override
         public ResultPage<SupplierPayment> search(
-                UUID supplierId, Boolean active, LocalDate from, LocalDate to, int page, int size) {
+                UUID supplierId,
+                UUID purchaseId,
+                Boolean active,
+                LocalDate from,
+                LocalDate to,
+                int page,
+                int size) {
             var matching =
                     stored.values().stream()
                             .filter(payment ->
                                     supplierId == null
                                             || payment.supplier().id().equals(supplierId))
+                            .filter(payment ->
+                                    purchaseId == null
+                                            || payment.allocations().stream()
+                                                    .anyMatch(allocation ->
+                                                            allocation
+                                                                    .purchaseId()
+                                                                    .equals(purchaseId)))
                             .filter(payment -> active == null || payment.active() == active)
                             .toList()
                             .reversed();

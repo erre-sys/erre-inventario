@@ -44,12 +44,13 @@ public class SupplierPaymentController {
                     @Max(value = Searches.MAX_SIZE, message = "{size.invalid}")
                     int size,
             @RequestParam(name = "supplier", required = false) UUID supplier,
+            @RequestParam(name = "purchase", required = false) UUID purchase,
             @RequestParam(name = "status", required = false) SupplierPaymentResponse.Status status,
             @RequestParam(name = "from", required = false) LocalDate from,
             @RequestParam(name = "to", required = false) LocalDate to) {
         var active = status == null ? null : status == SupplierPaymentResponse.Status.ACTIVE;
         return PageResponse.of(
-                payments.list(supplier, active, from, to, page, size),
+                payments.list(supplier, purchase, active, from, to, page, size),
                 SupplierPaymentResponse::from);
     }
 
