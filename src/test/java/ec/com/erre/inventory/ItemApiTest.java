@@ -148,7 +148,7 @@ class ItemApiTest {
         mvc.perform(get("/items/" + MISSING).with(cashier()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"))
-                .andExpect(jsonPath("$.title").value("Insumo no encontrado"))
+                .andExpect(jsonPath("$.title").value("Ingrediente no encontrado"))
                 .andExpect(ApiContract.matches("Problem"));
     }
 
@@ -158,7 +158,9 @@ class ItemApiTest {
 
         egg().andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ITEM_ALREADY_EXISTS"))
-                .andExpect(jsonPath("$.detail").value("Ya existe un insumo con el nombre «Huevo»."))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Ya existe un ingrediente con el nombre «Huevo»."))
                 .andExpect(ApiContract.matches("Problem"));
     }
 
@@ -219,7 +221,7 @@ class ItemApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("gramsPerUnit"))
                 .andExpect(
                         jsonPath("$.errors[0].message")
-                                .value("Solo aplica a insumos que se cuentan por unidades."));
+                                .value("Solo aplica a ingredientes que se cuentan por unidades."));
     }
 
     @Test
