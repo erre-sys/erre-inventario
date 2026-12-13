@@ -291,5 +291,20 @@ final class InMemoryStock {
             stored.put(production.id(), numbered);
             return numbered;
         }
+
+        /** Batch of erre-recetas → production, unique like its table. */
+        final Map<UUID, UUID> byRecipeBatch = new LinkedHashMap<>();
+
+        @Override
+        public Optional<Production> findByRecipeBatch(UUID recipeBatchId) {
+            return Optional.ofNullable(byRecipeBatch.get(recipeBatchId)).map(stored::get);
+        }
+
+        @Override
+        public void linkToRecipeBatch(UUID productionId, UUID recipeBatchId) {
+            if (byRecipeBatch.putIfAbsent(recipeBatchId, productionId) != null) {
+                throw new IllegalStateException("The batch already became a production");
+            }
+        }
     }
 }

@@ -14,4 +14,13 @@ public interface ProductionRepository {
 
     /** Stores a new production and gives it its number. */
     Production add(Production production);
+
+    /** The production a batch of erre-recetas became, if it was already produced. */
+    Optional<Production> findByRecipeBatch(UUID recipeBatchId);
+
+    /**
+     * Records which batch of erre-recetas a production came from. A batch can become only one
+     * production: a second one fails, as a last defence against applying it twice.
+     */
+    void linkToRecipeBatch(UUID productionId, UUID recipeBatchId);
 }

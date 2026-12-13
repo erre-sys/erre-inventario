@@ -61,10 +61,17 @@ class LotServiceTest {
                     movements,
                     () -> Optional.of("eromero"),
                     CLOCK,
-                    service);
+                    service,
+                    new InventoryEvents(new RecordingEventPublisher()));
     private final MovementService moves =
             new MovementService(
-                    items, units, stocks, movements, new InMemoryStock.Productions(), service);
+                    items,
+                    units,
+                    stocks,
+                    movements,
+                    new InMemoryStock.Productions(),
+                    service,
+                    new InventoryEvents(new RecordingEventPublisher()));
 
     private final Item milk =
             items.save(

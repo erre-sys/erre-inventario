@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +20,13 @@ class JpaProductionRepository implements ProductionRepository {
 
     private final ProductionJpaRepository productions;
     private final ItemJpaRepository items;
+    private final JdbcClient jdbc;
 
-    JpaProductionRepository(ProductionJpaRepository productions, ItemJpaRepository items) {
+    JpaProductionRepository(
+            ProductionJpaRepository productions, ItemJpaRepository items, JdbcClient jdbc) {
         this.productions = productions;
         this.items = items;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -65,5 +69,29 @@ class JpaProductionRepository implements ProductionRepository {
                                     line++, used, items.getReferenceById(used.item().id())));
         }
         return productions.saveAndFlush(entity).toDomain();
+    }
+
+    @Override
+    public Optional<Production> findByRecipeBatch(UUID recipeBatchId) {
+        return jdbc.sql(
+                        "SELECT production_id FROM recipe_production WHERE recipe_batch_id = :batch")
+                .param("batch", recipeBatchId)
+                .query(UUID.class)
+                .optional()
+                .flatMap(this::findById);
+    }
+
+    /** Must run inside the transaction that registered the production. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void linkToRecipeBatch(UUID productionId, UUID recipeBatchId) {
+        jdbc.sql(
+                        """
+                        INSERT INTO recipe_production (recipe_batch_id, production_id)
+                        VALUES (:batch, :production)
+                        """)
+                .param("batch", recipeBatchId)
+                .param("production", productionId)
+                .update();
     }
 }

@@ -1,5 +1,6 @@
 package ec.com.erre.inventory.infrastructure.security;
 
+import static ec.com.erre.inventory.infrastructure.security.Permissions.EVENTS_REPLAY;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_CREATE;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_EDIT;
 import static ec.com.erre.inventory.infrastructure.security.Permissions.ITEMS_READ;
@@ -76,7 +77,8 @@ class KeycloakRealmRoleConverterTest {
                         PRODUCTIONS_CREATE,
                         PAYMENTS_READ,
                         PAYMENTS_CREATE,
-                        PAYMENTS_VOID);
+                        PAYMENTS_VOID,
+                        EVENTS_REPLAY);
     }
 
     @Test
@@ -120,7 +122,8 @@ class KeycloakRealmRoleConverterTest {
                         PRODUCTIONS_CREATE,
                         PAYMENTS_READ,
                         PAYMENTS_CREATE,
-                        PAYMENTS_VOID);
+                        PAYMENTS_VOID,
+                        EVENTS_REPLAY);
     }
 
     @Test

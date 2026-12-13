@@ -55,6 +55,7 @@ public class PurchaseService {
     private final AuditorAware<String> auditor;
     private final Clock clock;
     private final LotService lots;
+    private final InventoryEvents events;
 
     public PurchaseService(
             PurchaseRepository purchases,
@@ -65,7 +66,8 @@ public class PurchaseService {
             MovementRepository movements,
             AuditorAware<String> auditor,
             Clock clock,
-            LotService lots) {
+            LotService lots,
+            InventoryEvents events) {
         this.purchases = purchases;
         this.suppliers = suppliers;
         this.items = items;
@@ -75,6 +77,7 @@ public class PurchaseService {
         this.auditor = auditor;
         this.clock = clock;
         this.lots = lots;
+        this.events = events;
     }
 
     public ResultPage<Purchase> list(PurchaseSearch search) {
@@ -117,21 +120,22 @@ public class PurchaseService {
         }
         var document = new DocumentRef(DocumentType.PURCHASE, purchase.id(), purchase.number());
         var stock = locked(purchase);
+        var before = Map.copyOf(stock);
         for (int index = 0; index < purchase.lines().size(); index++) {
             var line = purchase.lines().get(index);
             if (bought.get(index).tracksLots()) {
                 lots.receive(bought.get(index), line.stockQuantity(), line.lot(), document);
             }
-            var before = stock.get(line.item().id());
+            var current = stock.get(line.item().id());
             var after =
-                    before.enter(line.stockQuantity(), line.unitCost(), line.unitCostWithVat())
+                    current.enter(line.stockQuantity(), line.unitCost(), line.unitCostWithVat())
                             .withLastCosts(line.unitCost(), line.unitCostWithVat());
             stock.put(line.item().id(), after);
             movements.add(
                     Movement.of(
                             line.item(),
                             MovementType.PURCHASE,
-                            before,
+                            current,
                             after,
                             line.unitCost(),
                             line.unitCostWithVat(),
@@ -139,6 +143,7 @@ public class PurchaseService {
                             null));
         }
         stock.values().forEach(stocks::save);
+        events.costsChanged(before, stock.values());
         return purchases.save(confirmed);
     }
 
@@ -155,11 +160,12 @@ public class PurchaseService {
         if (purchase.status() == PurchaseStatus.CONFIRMED) {
             var document = new DocumentRef(DocumentType.PURCHASE, purchase.id(), purchase.number());
             var stock = locked(purchase);
+            var before = Map.copyOf(stock);
             lots.takeBack(document);
             for (var line : purchase.lines()) {
-                var before = stock.get(line.item().id());
+                var current = stock.get(line.item().id());
                 var after =
-                        before.takeBack(
+                        current.takeBack(
                                 line.stockQuantity(),
                                 line.unitCost(),
                                 line.unitCostWithVat(),
@@ -170,7 +176,7 @@ public class PurchaseService {
                         Movement.of(
                                 line.item(),
                                 MovementType.PURCHASE_VOID,
-                                before,
+                                current,
                                 after,
                                 line.unitCost(),
                                 line.unitCostWithVat(),
@@ -178,6 +184,7 @@ public class PurchaseService {
                                 voided.voided().reason()));
             }
             stock.values().forEach(stocks::save);
+            events.costsChanged(before, stock.values());
         }
         return purchases.save(voided);
     }

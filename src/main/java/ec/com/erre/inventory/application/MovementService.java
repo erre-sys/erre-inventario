@@ -1,6 +1,7 @@
 package ec.com.erre.inventory.application;
 
 import ec.com.erre.inventory.application.InvalidFieldException.Reason;
+import ec.com.erre.inventory.domain.InsufficientStockException;
 import ec.com.erre.inventory.domain.Item;
 import ec.com.erre.inventory.domain.ItemKind;
 import ec.com.erre.inventory.domain.ItemRef;
@@ -23,6 +24,8 @@ import ec.com.erre.inventory.domain.port.StockRepository;
 import ec.com.erre.inventory.domain.port.UnitRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -58,6 +61,7 @@ public class MovementService {
     private final MovementRepository movements;
     private final ProductionRepository productions;
     private final LotService lots;
+    private final InventoryEvents events;
 
     public MovementService(
             ItemRepository items,
@@ -65,13 +69,15 @@ public class MovementService {
             StockRepository stocks,
             MovementRepository movements,
             ProductionRepository productions,
-            LotService lots) {
+            LotService lots,
+            InventoryEvents events) {
         this.items = items;
         this.units = units;
         this.stocks = stocks;
         this.movements = movements;
         this.productions = productions;
         this.lots = lots;
+        this.events = events;
     }
 
     /** Takes stock out at the average cost. */
@@ -122,6 +128,7 @@ public class MovementService {
                                 difference, before.averageCost(), before.averageCostWithVat())
                         : before.exit(difference.negate(), item.name(), item.stockUnit());
         stocks.save(after);
+        events.costChanged(before, after);
         if (difference.signum() < 0) {
             lots.release(item, difference.negate());
         }
@@ -148,9 +155,47 @@ public class MovementService {
     /**
      * Registers a batch: every consumption leaves at its average cost and the PREPARED item enters
      * with their sum. The stock rows are locked in the order of the item ids.
+     *
+     * @throws InvalidFieldException if the batch is not valid
+     * @throws InsufficientStockException if a consumption needs more than there is
      */
     @Transactional
     public Production produce(NewProduction data) {
+        return register(prepare(data));
+    }
+
+    /**
+     * A batch that erre-recetas registered (ADR 0031, section 9): it is produced, or rejected with
+     * its reason, and nothing of it is applied. The same batch is produced only once: if it arrives
+     * again, the production it already became is returned.
+     *
+     * <p>A rejected batch is an answer, not a failure: it does not throw, so the transaction of the
+     * event commits and the answer is sent.
+     */
+    @Transactional
+    public RecipeBatchResult produceRecipeBatch(UUID batchId, NewProduction data) {
+        var existing = productions.findByRecipeBatch(batchId);
+        if (existing.isPresent()) {
+            return new RecipeBatchResult.Produced(existing.get());
+        }
+        Prepared prepared;
+        try {
+            prepared = prepare(data);
+        } catch (InvalidFieldException invalid) {
+            return new RecipeBatchResult.Invalid(invalid.field(), invalid.reason());
+        } catch (InsufficientStockException insufficient) {
+            return new RecipeBatchResult.NotEnoughStock(insufficient);
+        }
+        var production = register(prepared);
+        productions.linkToRecipeBatch(production.id(), batchId);
+        return new RecipeBatchResult.Produced(production);
+    }
+
+    /**
+     * Checks the batch and works out every movement, writing nothing: what it throws leaves the
+     * database as it was. The stock rows stay locked until the transaction ends.
+     */
+    private Prepared prepare(NewProduction data) {
         var produced = existing(data.itemId(), ITEM);
         if (!produced.active()) {
             throw new InvalidFieldException(ITEM, Reason.INACTIVE);
@@ -177,19 +222,37 @@ public class MovementService {
                                     field(index, UNIT),
                                     field(index, QUANTITY))));
         }
-        var stock = new TreeMap<UUID, Stock>();
-        stock.put(produced.id(), null);
-        used.forEach(line -> stock.put(line.item().id(), null));
-        stock.replaceAll((itemId, ignored) -> stocks.lock(itemId));
+        var locked = new TreeMap<UUID, Stock>();
+        locked.put(produced.id(), null);
+        used.forEach(line -> locked.put(line.item().id(), null));
+        locked.replaceAll((itemId, ignored) -> stocks.lock(itemId));
 
-        var consumptions = new ArrayList<Consumption>();
+        var stock = new TreeMap<>(locked);
         var exits = new ArrayList<StockChange>();
         for (var line : used) {
             var before = stock.get(line.item().id());
             var after = before.exit(line.amount(), line.item().name(), line.item().stockUnit());
             stock.put(line.item().id(), after);
-            lots.release(line.item(), line.amount());
             exits.add(new StockChange(before, after));
+        }
+        return new Prepared(
+                produced,
+                amount,
+                lot,
+                optional(data.note()),
+                used,
+                exits,
+                Map.copyOf(locked),
+                stock);
+    }
+
+    /** Writes a prepared batch: lots, the production, its movements and the stock. */
+    private Production register(Prepared batch) {
+        var consumptions = new ArrayList<Consumption>();
+        for (int index = 0; index < batch.used().size(); index++) {
+            var line = batch.used().get(index);
+            var before = batch.exits().get(index).before();
+            lots.release(line.item(), line.amount());
             consumptions.add(
                     new Consumption(
                             ItemRef.of(line.item()),
@@ -198,15 +261,16 @@ public class MovementService {
                             before.averageCost(),
                             before.averageCostWithVat()));
         }
+        var produced = batch.produced();
         var production =
                 productions.add(
                         new Production(
                                 UUID.randomUUID(),
                                 0,
                                 ItemRef.of(produced),
-                                amount,
+                                batch.amount(),
                                 produced.stockUnit(),
-                                optional(data.note()),
+                                batch.note(),
                                 consumptions,
                                 produced.portionSize(),
                                 null));
@@ -218,18 +282,20 @@ public class MovementService {
                     Movement.of(
                             consumption.item(),
                             MovementType.PRODUCTION_INPUT,
-                            exits.get(index).before(),
-                            exits.get(index).after(),
+                            batch.exits().get(index).before(),
+                            batch.exits().get(index).after(),
                             consumption.unitCost(),
                             consumption.unitCostWithVat(),
                             document,
                             null));
         }
+        var stock = batch.stock();
         var before = stock.get(produced.id());
-        var after = before.enter(amount, production.unitCost(), production.unitCostWithVat());
+        var after =
+                before.enter(batch.amount(), production.unitCost(), production.unitCostWithVat());
         stock.put(produced.id(), after);
-        if (lot != null) {
-            lots.receive(produced, amount, lot, document);
+        if (batch.lot() != null) {
+            lots.receive(produced, batch.amount(), batch.lot(), document);
         }
         movements.add(
                 Movement.of(
@@ -242,8 +308,26 @@ public class MovementService {
                         document,
                         production.note()));
         stock.values().forEach(stocks::save);
+        events.costsChanged(batch.locked(), stock.values());
         return production;
     }
+
+    /**
+     * A batch checked and worked out, not written yet.
+     *
+     * @param locked the stock of every item as it was locked, before the batch
+     * @param stock the stock after the consumptions; the produced item is added by {@link
+     *     #register}
+     */
+    private record Prepared(
+            Item produced,
+            BigDecimal amount,
+            LotInfo lot,
+            String note,
+            List<Used> used,
+            List<StockChange> exits,
+            Map<UUID, Stock> locked,
+            TreeMap<UUID, Stock> stock) {}
 
     /** The lot of the batch: required (its expiry) for an item with lots, and only for it. */
     private static LotInfo lot(Item produced, NewProduction data) {

@@ -35,16 +35,19 @@ public class ItemService {
     private final ItemCategoryRepository categories;
     private final UnitRepository units;
     private final YieldRepository yields;
+    private final InventoryEvents events;
 
     public ItemService(
             ItemRepository items,
             ItemCategoryRepository categories,
             UnitRepository units,
-            YieldRepository yields) {
+            YieldRepository yields,
+            InventoryEvents events) {
         this.items = items;
         this.categories = categories;
         this.units = units;
         this.yields = yields;
+        this.events = events;
     }
 
     public ResultPage<Item> list(ItemSearch search) {
@@ -71,7 +74,7 @@ public class ItemService {
         }
         checkGramsPerUnit(unit.dimension(), newItem.gramsPerUnit());
         checkPortionSize(newItem.kind(), newItem.portionSize());
-        return items.save(
+        return saved(
                 Item.create(
                                 UUID.randomUUID(),
                                 name,
@@ -119,7 +122,7 @@ public class ItemService {
         if (changes.active() != null) {
             item = item.withActive(changes.active());
         }
-        return items.save(item);
+        return saved(item);
     }
 
     /** Every yield measurement of the item, newest first. */
@@ -147,8 +150,15 @@ public class ItemService {
                         newYield.usableQuantity(),
                         note);
         var saved = yields.save(measured);
-        items.save(item.withYield(saved));
+        saved(item.withYield(saved));
         return saved;
+    }
+
+    /** Stores the item and tells the other services (erre-recetas keeps a copy). */
+    private Item saved(Item item) {
+        var stored = items.save(item);
+        events.itemChanged(stored);
+        return stored;
     }
 
     private ItemCategory activeCategory(UUID id) {

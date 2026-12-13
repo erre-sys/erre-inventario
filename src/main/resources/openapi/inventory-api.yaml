@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: erre inventory API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Contract of the inventory service (contract-first: the code and the clients follow this file).
 
@@ -263,6 +263,31 @@ paths:
                 detail: No se puede convertir kg (MASS) a ml (VOLUME).
                 instance: /api/v1/inventario/conversions
                 code: INVALID_CONVERSION
+  /event-replays:
+    post:
+      tags: [items]
+      operationId: replayItemEvents
+      summary: Publish again the state of every item and its costs
+      description: |
+        Requires `events:replay` (role ADMIN). The initial load of the services that keep a copy
+        of the items (erre-recetas): publishes `inventory.item.changed` for every item, active or
+        not, and `inventory.item-cost.changed` with its current costs (contract in
+        `asyncapi/inventory-events.yaml`). The events go out with the outbox a moment later.
+        Calling it again is harmless: each event carries the whole state.
+      responses:
+        '202':
+          description: The events are recorded and will be sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventReplay'
+              example:
+                items: 42
+                costs: 42
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /item-categories:
     get:
       tags: [items]
@@ -1557,6 +1582,19 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    EventReplay:
+      type: object
+      additionalProperties: false
+      required: [items, costs]
+      properties:
+        items:
+          type: integer
+          minimum: 0
+          description: How many `inventory.item.changed` were published
+        costs:
+          type: integer
+          minimum: 0
+          description: How many `inventory.item-cost.changed` were published
     Dimension:
       type: string
       enum: [MASS, VOLUME, COUNT]
