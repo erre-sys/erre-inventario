@@ -30,6 +30,9 @@ public final class Permissions {
     public static final String PAYMENTS_VOID = "payments:void";
     public static final String PRODUCTIONS_CREATE = "productions:create";
 
+    /** Publish again the state of every item, for the initial load of other services. */
+    public static final String EVENTS_REPLAY = "events:replay";
+
     private static final Map<String, Set<String>> BY_ROLE =
             Map.of(
                     "ADMIN",
@@ -53,7 +56,8 @@ public final class Permissions {
                                     PAYMENTS_READ,
                                     PAYMENTS_CREATE,
                                     PAYMENTS_VOID,
-                                    PRODUCTIONS_CREATE),
+                                    PRODUCTIONS_CREATE,
+                                    EVENTS_REPLAY),
                     "CAJERO",
                             Set.of(
                                     UNITS_READ,

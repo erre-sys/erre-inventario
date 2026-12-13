@@ -42,6 +42,7 @@ class PurchaseServiceTest {
     private static final ItemCategory DAIRY = ItemCategory.create(UUID.randomUUID(), "Lácteos");
     private static final Instant NOW = Instant.parse("2026-11-29T15:00:00Z");
 
+    private final RecordingEventPublisher events = new RecordingEventPublisher();
     private final InMemoryItemRepository items = new InMemoryItemRepository();
     private final InMemorySupplierRepository suppliers = new InMemorySupplierRepository();
     private final InMemoryStock.Stocks stocks = new InMemoryStock.Stocks();
@@ -57,7 +58,8 @@ class PurchaseServiceTest {
                     movements,
                     () -> Optional.of("eromero"),
                     Clock.fixed(NOW, ZoneOffset.UTC),
-                    lots.service(Clock.fixed(NOW, ZoneOffset.UTC)));
+                    lots.service(Clock.fixed(NOW, ZoneOffset.UTC)),
+                    new InventoryEvents(events));
 
     private final Item egg =
             items.save(

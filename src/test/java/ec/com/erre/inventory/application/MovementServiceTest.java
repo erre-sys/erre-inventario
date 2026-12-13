@@ -34,6 +34,7 @@ class MovementServiceTest {
             new Unit("kg", "Kilogramo", Dimension.MASS, new BigDecimal("1000"), true, true);
     private static final ItemCategory BAKERY = ItemCategory.create(UUID.randomUUID(), "Panadería");
 
+    private final RecordingEventPublisher events = new RecordingEventPublisher();
     private final InMemoryItemRepository items = new InMemoryItemRepository();
     private final InMemoryStock.Stocks stocks = new InMemoryStock.Stocks();
     private final InMemoryStock.Movements movements = new InMemoryStock.Movements();
@@ -46,7 +47,8 @@ class MovementServiceTest {
                     movements,
                     new InMemoryStock.Productions(),
                     lots.service(
-                            Clock.fixed(Instant.parse("2026-12-05T15:00:00Z"), ZoneOffset.UTC)));
+                            Clock.fixed(Instant.parse("2026-12-05T15:00:00Z"), ZoneOffset.UTC)),
+                    new InventoryEvents(events));
 
     private final Item egg =
             items.save(
@@ -311,6 +313,96 @@ class MovementServiceTest {
                 .isInstanceOf(InsufficientStockException.class);
         assertThat(movements.added).isEmpty();
         assertThat(service.productions(null, 0, 20).content()).isEmpty();
+    }
+
+    @Test
+    void aBatchTellsTheNewCostOfWhatItProducedAndNotOfWhatItConsumed() {
+        stocked();
+
+        service.produce(
+                new NewProduction(
+                        dough.id(),
+                        d("1.2"),
+                        "kg",
+                        null,
+                        List.of(new NewProduction.Used(flour.id(), d("1"), "kg"))));
+
+        // Leaving at the average cost changes no cost: only the dough has a new one
+        assertThat(events.published())
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.type()).isEqualTo(InventoryEvents.ITEM_COST_CHANGED);
+                    var data = (InventoryEvents.ItemCostChanged) event.data();
+                    assertThat(data.itemId()).isEqualTo(dough.id());
+                    assertThat(data.averageCost()).isEqualTo("0.001000");
+                });
+    }
+
+    // --- Batches of erre-recetas ----------------------------------------------------------------
+
+    private NewProduction batchUsing(String flourKilos) {
+        return new NewProduction(
+                dough.id(),
+                d("1"),
+                "kg",
+                null,
+                List.of(new NewProduction.Used(flour.id(), d(flourKilos), "kg")));
+    }
+
+    @Test
+    void aBatchOfRecipesIsProducedOnlyOnceEvenIfItArrivesAgain() {
+        stocked();
+        var batch = UUID.randomUUID();
+
+        var first = service.produceRecipeBatch(batch, batchUsing("1"));
+        var again = service.produceRecipeBatch(batch, batchUsing("1"));
+
+        assertThat(first).isInstanceOf(RecipeBatchResult.Produced.class);
+        assertThat(again).isEqualTo(first);
+        assertThat(service.productions(null, 0, 20).content()).hasSize(1);
+        assertThat(stocks.of(flour.id()).quantity()).isEqualByComparingTo("4000");
+    }
+
+    @Test
+    void aBatchOfRecipesWithoutEnoughStockIsRejectedAndChangesNothing() {
+        stocked();
+
+        var result = service.produceRecipeBatch(UUID.randomUUID(), batchUsing("6"));
+
+        assertThat(result)
+                .isInstanceOfSatisfying(
+                        RecipeBatchResult.NotEnoughStock.class,
+                        rejected -> {
+                            assertThat(rejected.shortage().itemName()).isEqualTo("Harina");
+                            assertThat(rejected.shortage().available())
+                                    .isEqualByComparingTo("5000");
+                            assertThat(rejected.shortage().requested())
+                                    .isEqualByComparingTo("6000");
+                        });
+        assertThat(movements.added).isEmpty();
+        assertThat(service.productions(null, 0, 20).content()).isEmpty();
+        assertThat(stocks.of(flour.id()).quantity()).isEqualByComparingTo("5000");
+    }
+
+    @Test
+    void aBatchOfRecipesWithAWrongFieldIsRejected() {
+        stocked();
+
+        var result =
+                service.produceRecipeBatch(
+                        UUID.randomUUID(),
+                        new NewProduction(
+                                dough.id(),
+                                d("1"),
+                                "kg",
+                                null,
+                                List.of(new NewProduction.Used(egg.id(), d("1"), "kg"))));
+
+        assertThat(result)
+                .isEqualTo(
+                        new RecipeBatchResult.Invalid(
+                                "consumptions[0].unit", Reason.NOT_APPLICABLE));
+        assertThat(movements.added).isEmpty();
     }
 
     @Test

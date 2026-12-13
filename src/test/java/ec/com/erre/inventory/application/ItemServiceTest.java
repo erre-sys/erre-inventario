@@ -31,6 +31,7 @@ class ItemServiceTest {
     private static final Unit CUP =
             new Unit("cup", "Taza", Dimension.VOLUME, new BigDecimal("240"), true, false);
 
+    private final RecordingEventPublisher events = new RecordingEventPublisher();
     private final InMemoryItemRepository items = new InMemoryItemRepository();
     private final InMemoryYieldRepository yields = new InMemoryYieldRepository();
     private final ItemService service =
@@ -38,7 +39,8 @@ class ItemServiceTest {
                     items,
                     new InMemoryItemCategoryRepository().with(DAIRY, VEGETABLES, OLD),
                     new InMemoryUnitRepository().with(UNIT, GRAM, CUP),
-                    yields);
+                    yields,
+                    new InventoryEvents(events));
 
     private static NewItem egg() {
         return new NewItem(
@@ -83,6 +85,25 @@ class ItemServiceTest {
         assertThat(created.yieldPercent()).isEqualByComparingTo("100");
         assertThat(created.active()).isTrue();
         assertThat(service.get(created.id())).isEqualTo(created);
+    }
+
+    @Test
+    void creatingAnItemTellsTheOtherServicesItsWholeState() {
+        var created = service.create(egg());
+
+        assertThat(events.published())
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.type()).isEqualTo(InventoryEvents.ITEM_CHANGED);
+                    assertThat(event.version()).isEqualTo(1);
+                    var data = (InventoryEvents.ItemChanged) event.data();
+                    assertThat(data.itemId()).isEqualTo(created.id());
+                    assertThat(data.name()).isEqualTo("Huevo");
+                    assertThat(data.stockUnit()).isEqualTo("unit");
+                    assertThat(data.gramsPerUnit()).isEqualTo("60");
+                    assertThat(data.yieldPercent()).isEqualTo("100");
+                    assertThat(data.active()).isTrue();
+                });
     }
 
     @Test

@@ -58,7 +58,8 @@ class SupplierPaymentServiceTest {
                     new InMemoryStock.Movements(),
                     () -> Optional.of("eromero"),
                     clock,
-                    lots.service(clock));
+                    lots.service(clock),
+                    new InventoryEvents(new RecordingEventPublisher()));
     private final SupplierPaymentService service =
             new SupplierPaymentService(
                     paymentStore,
