@@ -99,10 +99,11 @@ class InventoryEventsTest {
                 .andExpect(jsonPath("$.items").isNumber())
                 .andExpect(ApiContract.matches("EventReplay"));
 
+        // In the order inventory publishes them: the item when it was created, then the load,
+        // which sends the units first, then the items and then their costs
+        nextEvent("inventory.item.changed", data -> dough.equals(text(data, "itemId")));
         var gram = nextEvent("inventory.unit.changed", data -> "g".equals(text(data, "code")));
         EventContract.assertMatches("UnitChangedEvent", gram);
-        // The one from creating it, and the one from the load
-        nextEvent("inventory.item.changed", data -> dough.equals(text(data, "itemId")));
         var again = nextEvent("inventory.item.changed", data -> dough.equals(text(data, "itemId")));
         EventContract.assertMatches("ItemChangedEvent", again);
         var cost =
