@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: erre inventory events
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Events that erre-inventario publishes and the ones it listens to (ADR 0031).
 
@@ -24,6 +24,8 @@ channels:
     address: erre.eventos
     description: The topic exchange of the business; the routing key is the type of the event.
     messages:
+      unitChanged:
+        $ref: '#/components/messages/UnitChanged'
       itemChanged:
         $ref: '#/components/messages/ItemChanged'
       itemCostChanged:
@@ -36,6 +38,11 @@ channels:
         $ref: '#/components/messages/ProductionRegistered'
 
 operations:
+  publishUnitChanged:
+    action: send
+    channel: { $ref: '#/channels/eventos' }
+    summary: A unit of measure was created or changed
+    messages: [{ $ref: '#/channels/eventos/messages/unitChanged' }]
   publishItemChanged:
     action: send
     channel: { $ref: '#/channels/eventos' }
@@ -64,6 +71,9 @@ operations:
 
 components:
   messages:
+    UnitChanged:
+      name: inventory.unit.changed
+      payload: { $ref: '#/components/schemas/UnitChangedEvent' }
     ItemChanged:
       name: inventory.item.changed
       payload: { $ref: '#/components/schemas/ItemChangedEvent' }
@@ -102,6 +112,27 @@ components:
     NullableAmount:
       type: [string, 'null']
       pattern: '^-?[0-9]+(\.[0-9]+)?$'
+
+    UnitChangedEvent:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            type: { const: inventory.unit.changed }
+            version: { const: 1 }
+            data: { $ref: '#/components/schemas/UnitChanged' }
+    UnitChanged:
+      type: object
+      additionalProperties: false
+      required: [code, name, dimension, baseFactor, standard, active]
+      properties:
+        code: { type: string, description: 'Short and stable: g, kg, ml, unit' }
+        name: { type: string }
+        dimension: { enum: [MASS, VOLUME, COUNT] }
+        baseFactor:
+          allOf: [{ $ref: '#/components/schemas/Amount' }]
+          description: How many base units of its dimension it holds (1 kg = 1000 g)
+        standard: { type: boolean, description: Ships with every install }
+        active: { type: boolean }
 
     ItemChangedEvent:
       allOf:

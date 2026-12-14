@@ -95,9 +95,12 @@ class InventoryEventsTest {
     void theInitialLoadPublishesEveryItemAgain() throws Exception {
         post("/event-replays", "")
                 .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.units").isNumber())
                 .andExpect(jsonPath("$.items").isNumber())
                 .andExpect(ApiContract.matches("EventReplay"));
 
+        var gram = nextEvent("inventory.unit.changed", data -> "g".equals(text(data, "code")));
+        EventContract.assertMatches("UnitChangedEvent", gram);
         // The one from creating it, and the one from the load
         nextEvent("inventory.item.changed", data -> dough.equals(text(data, "itemId")));
         var again = nextEvent("inventory.item.changed", data -> dough.equals(text(data, "itemId")));

@@ -26,6 +26,6 @@ public class EventReplayController {
     @PreAuthorize("hasAuthority('" + Permissions.EVENTS_REPLAY + "')")
     public EventReplayResponse replay() {
         var replayed = replays.replay();
-        return new EventReplayResponse(replayed.items(), replayed.costs());
+        return new EventReplayResponse(replayed.units(), replayed.items(), replayed.costs());
     }
 }
