@@ -17,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class UnitService {
 
     private final UnitRepository units;
+    private final InventoryEvents events;
 
-    public UnitService(UnitRepository units) {
+    public UnitService(UnitRepository units, InventoryEvents events) {
         this.units = units;
+        this.events = events;
     }
 
     public ResultPage<Unit> list(UnitSearch search) {
@@ -35,7 +37,7 @@ public class UnitService {
         if (units.existsByCode(newUnit.code())) {
             throw new UnitAlreadyExistsException(newUnit.code());
         }
-        return units.save(newUnit.toUnit());
+        return saved(newUnit.toUnit());
     }
 
     /** Applies the changes to any unit, standard or business-specific: only name and state. */
@@ -51,7 +53,14 @@ public class UnitService {
         if (changes.active() != null) {
             unit = unit.withActive(changes.active());
         }
-        return units.save(unit);
+        return saved(unit);
+    }
+
+    /** Stores the unit and tells the other services (erre-recetas keeps a copy). */
+    private Unit saved(Unit unit) {
+        var stored = units.save(unit);
+        events.unitChanged(stored);
+        return stored;
     }
 
     /** Converts between units of the same dimension. Inactive units still convert. */

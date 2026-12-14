@@ -20,7 +20,8 @@ class UnitServiceTest {
 
     private final InMemoryUnitRepository repository =
             new InMemoryUnitRepository().with(GRAM, KILOGRAM, LITER);
-    private final UnitService service = new UnitService(repository);
+    private final RecordingEventPublisher events = new RecordingEventPublisher();
+    private final UnitService service = new UnitService(repository, new InventoryEvents(events));
 
     private static Unit standard(String code, String name, Dimension dimension, String factor) {
         return new Unit(code, name, dimension, new BigDecimal(factor), true, true);
@@ -152,5 +153,20 @@ class UnitServiceTest {
 
         assertThat(page.content()).extracting(Unit::code).containsExactly("g", "kg", "l");
         assertThat(page.totalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void creatingOrChangingAUnitTellsTheOtherServices() {
+        service.create(new NewUnit("taza", "Taza", Dimension.VOLUME, new BigDecimal("240")));
+        service.update("taza", new UnitChanges("Taza grande", null));
+
+        assertThat(events.published())
+                .extracting(RecordingEventPublisher.Published::type)
+                .containsExactly(InventoryEvents.UNIT_CHANGED, InventoryEvents.UNIT_CHANGED);
+        var last = (InventoryEvents.UnitChanged) events.published().getLast().data();
+        assertThat(last)
+                .isEqualTo(
+                        new InventoryEvents.UnitChanged(
+                                "taza", "Taza grande", "VOLUME", "240", false, true));
     }
 }

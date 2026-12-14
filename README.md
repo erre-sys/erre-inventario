@@ -29,13 +29,14 @@ Contrato: `src/main/resources/asyncapi/inventory-events.yaml`. El código común
 
 | Evento | Cuándo |
 |---|---|
+| `inventory.unit.changed` | Se crea o cambia una unidad de medida |
 | `inventory.item.changed` | Se crea o cambia un insumo, también su rendimiento |
 | `inventory.item-cost.changed` | Cambia un costo: compra confirmada o anulada, producción, ajuste |
 | `inventory.production.applied` | Una tanda de erre-recetas se produjo |
 | `inventory.production.rejected` | Una tanda de erre-recetas no se produjo (`INSUFFICIENT_STOCK` o `INVALID_BATCH`); no se aplicó nada |
 
 - **Escucha** `recipes.production.registered` en la cola `inventario`. Una misma tanda se produce una sola vez, aunque llegue en dos eventos: la tabla `recipe_production` tiene el id de la tanda como clave primaria.
-- **Carga inicial** de los servicios que guardan una copia de los insumos: `POST /event-replays` (ADMIN) vuelve a publicar todos los insumos y sus costos.
+- **Carga inicial** de los servicios que guardan una copia: `POST /event-replays` (ADMIN) vuelve a publicar todas las unidades, los insumos y sus costos.
 - **Se encienden** con `EVENTS_ENABLED=true` y `EVENTS_QUEUE=inventario` en el despliegue; mientras tanto, los eventos esperan en el outbox.
 
 ## Flujo de trabajo

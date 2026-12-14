@@ -2,6 +2,7 @@ package ec.com.erre.inventory.application;
 
 import ec.com.erre.inventory.domain.Item;
 import ec.com.erre.inventory.domain.Stock;
+import ec.com.erre.inventory.domain.Unit;
 import ec.com.erre.inventory.domain.port.EventPublisher;
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class InventoryEvents {
 
+    public static final String UNIT_CHANGED = "inventory.unit.changed";
     public static final String ITEM_CHANGED = "inventory.item.changed";
     public static final String ITEM_COST_CHANGED = "inventory.item-cost.changed";
     public static final String PRODUCTION_APPLIED = "inventory.production.applied";
@@ -26,6 +28,31 @@ public class InventoryEvents {
 
     public InventoryEvents(EventPublisher events) {
         this.events = events;
+    }
+
+    /**
+     * Data of {@value #UNIT_CHANGED}, version 1: a unit of measure, so recipes shows and reads
+     * quantities in the same units as inventory.
+     *
+     * @param baseFactor how many base units of its dimension it holds (1 kg = 1000 g)
+     */
+    public record UnitChanged(
+            String code,
+            String name,
+            String dimension,
+            String baseFactor,
+            boolean standard,
+            boolean active) {
+
+        static UnitChanged of(Unit unit) {
+            return new UnitChanged(
+                    unit.code(),
+                    unit.name(),
+                    unit.dimension().name(),
+                    text(unit.baseFactor()),
+                    unit.standard(),
+                    unit.active());
+        }
     }
 
     /** Data of {@value #ITEM_CHANGED}, version 1. */
@@ -109,6 +136,10 @@ public class InventoryEvents {
             String available,
             String requested,
             String stockUnit) {}
+
+    public void unitChanged(Unit unit) {
+        events.publish(UNIT_CHANGED, 1, UnitChanged.of(unit));
+    }
 
     public void itemChanged(Item item) {
         events.publish(ITEM_CHANGED, 1, ItemChanged.of(item));
