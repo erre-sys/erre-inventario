@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: erre inventory events
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Events that erre-inventario publishes and the ones it listens to (ADR 0031).
 
@@ -30,6 +30,8 @@ channels:
         $ref: '#/components/messages/ItemChanged'
       itemCostChanged:
         $ref: '#/components/messages/ItemCostChanged'
+      stockChanged:
+        $ref: '#/components/messages/StockChanged'
       productionApplied:
         $ref: '#/components/messages/ProductionApplied'
       productionRejected:
@@ -53,6 +55,13 @@ operations:
     channel: { $ref: '#/channels/eventos' }
     summary: The costs of an item changed (a purchase, a batch, a void, an adjustment)
     messages: [{ $ref: '#/channels/eventos/messages/itemCostChanged' }]
+  publishStockChanged:
+    action: send
+    channel: { $ref: '#/channels/eventos' }
+    summary: |
+      The stock of an item changed (a purchase, a batch, a movement, a void). erre-catalogo knows
+      with it whether a dish made in batches is available. Also in the initial load.
+    messages: [{ $ref: '#/channels/eventos/messages/stockChanged' }]
   publishProductionApplied:
     action: send
     channel: { $ref: '#/channels/eventos' }
@@ -80,6 +89,9 @@ components:
     ItemCostChanged:
       name: inventory.item-cost.changed
       payload: { $ref: '#/components/schemas/ItemCostChangedEvent' }
+    StockChanged:
+      name: inventory.stock.changed
+      payload: { $ref: '#/components/schemas/StockChangedEvent' }
     ProductionApplied:
       name: inventory.production.applied
       payload: { $ref: '#/components/schemas/ProductionAppliedEvent' }
@@ -176,6 +188,23 @@ components:
         averageCostWithVat: { $ref: '#/components/schemas/Amount' }
         lastCost: { $ref: '#/components/schemas/NullableAmount' }
         lastCostWithVat: { $ref: '#/components/schemas/NullableAmount' }
+
+    StockChangedEvent:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            type: { const: inventory.stock.changed }
+            version: { const: 1 }
+            data: { $ref: '#/components/schemas/StockChanged' }
+    StockChanged:
+      type: object
+      additionalProperties: false
+      required: [itemId, quantity, unit]
+      description: How much there is now, in the base unit of the dimension of the item.
+      properties:
+        itemId: { type: string, format: uuid }
+        quantity: { $ref: '#/components/schemas/Amount' }
+        unit: { enum: [g, ml, unit] }
 
     ProductionAppliedEvent:
       allOf:
