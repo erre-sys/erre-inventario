@@ -130,6 +130,21 @@ class InventoryEventsTest {
     }
 
     @Test
+    void aBatchTellsTheNewStockOfWhatItProducedInItsBaseUnit() {
+        var batch = UUID.randomUUID();
+
+        // Before the answer: the stock is told in the same transaction, first
+        send(registered(batch, "1"));
+
+        var stock =
+                nextEvent("inventory.stock.changed", data -> dough.equals(text(data, "itemId")));
+        EventContract.assertMatches("StockChangedEvent", stock);
+        assertThat(new BigDecimal(JsonPath.<String>read(stock, "$.data.quantity")))
+                .isEqualByComparingTo(stockOf(dough));
+        assertThat(JsonPath.<String>read(stock, "$.data.unit")).isEqualTo("g");
+    }
+
+    @Test
     void theSameBatchInTwoEventsIsProducedOnlyOnce() {
         var batch = UUID.randomUUID();
 
