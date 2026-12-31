@@ -133,8 +133,8 @@ class InventoryEventsTest {
     void aBatchTellsTheNewStockOfWhatItProducedInItsBaseUnit() {
         var batch = UUID.randomUUID();
 
+        // Before the answer: the stock is told in the same transaction, first
         send(registered(batch, "1"));
-        answerTo(batch);
 
         var stock =
                 nextEvent("inventory.stock.changed", data -> dough.equals(text(data, "itemId")));
